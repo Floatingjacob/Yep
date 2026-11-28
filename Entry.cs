@@ -24,7 +24,7 @@ class Entry
     private static Client client = new("ws://localhost:9450");
     private static Menu menu = new();
     private static Maze maze = new();
-    public static bool playing = false;
+    private static bool playing = false;
     static async Task Main(string[] args)
     {
         Sound.Beep((0, 0.1)); // Ensure the sound lib loads at program start so there isn't a pause when the first sound is played
@@ -48,21 +48,21 @@ class Entry
 
         Menu.Screen multiplayerHost = menu.CreateScreen(3, header + " Host Multiplayer");
         multiplayerHost.AddOptions(
-            (() => "Start hosting", 0, async () => { server.Host(); return true; }),
-            (() => "Game settings", 3, async () => { server.Configure(); return true; }),
-            (() => $"Set password (Currently set to \"{server.password}\")", 3, async () => { server.SetPassword(); return true; }),
+            (() => "Start hosting", 0, () => { server.Host(); return Task.FromResult(true); }),
+            (() => "Game settings", 3, () => { server.Configure(); return Task.FromResult(true); }),
+            (() => $"Set password (Currently set to \"{server.password}\")", 3, () => { server.SetPassword(); return Task.FromResult(true); }),
             (() => "Back", 2, null));
 
         Menu.Screen multiplayerJoin = menu.CreateScreen(4, header + " Join Multiplayer");
         multiplayerJoin.AddOptions(
-            (() => $"Change name (Currently set to \"{client.Name}\")", 4, async () => { ChangeName(); return true; }),
+            (() => $"Change name (Currently set to \"{client.Name}\")", 4, () => { ChangeName(); return Task.FromResult(true); }),
             (() => "Connect to a server", 0, async () => { await IpAndConnect(); return true; }),
             (() => "Back", 2, null));
 
         Menu.Screen paused = menu.CreateScreen(-1, header + " Paused");
         paused.AddOptions(
-            (() => "Resume", 0, async () => { maze.Draw(); return false; }),
-            (() => "Exit to main menu", 0, async () => { playing = false; return false; }));
+            (() => "Resume", 0, () => { maze.Draw(); return Task.FromResult(false); }),
+            (() => "Exit to main menu", 0, () => { playing = false; return Task.FromResult(false); }));
 
 
         if (args.Length > 0)

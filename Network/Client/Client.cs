@@ -20,10 +20,11 @@ namespace Yep.Network.Client
         private Task inputLoop = null!;
         internal Commands commands = null!;
         private TaskCompletionSource sessionEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private CancellationTokenSource cts = new();
 
         internal async Task Initialize(string? autoPassword = null)
         {
-            Mon = new(client: this);
+            Mon = new(cts.Token, client: this);
             commands = new(this, Mon);
 
             commands.RegisterAll();
@@ -33,7 +34,7 @@ namespace Yep.Network.Client
 
             Score = 0;
             Level = new int[,] { };
-            Entry.playing = true;
+
             Menu.Screen paused = menu.CreateScreen(-1, Entry.header + " Paused");
             paused.AddOptions(
                 (() => $"Score: {Score}", -1, null),
@@ -43,8 +44,8 @@ namespace Yep.Network.Client
 
             Menu.Screen password = menu.CreateScreen(0, Entry.header + "This server is password protected.\n What do you do?");
             password.AddOptions(
-                (() => "Attempt password", 0, async () => {Send($"{NetworkCodes.Password}|{PasswordPrompt()}"); return false; }),
-                (() => "Run away", 0, async () => { Close(CloseStatusCode.Normal, "Couldn't guess password"); Entry.playing = false; return false; }));
+                (() => "Attempt password", 0, async () => {Send(Packet.New(PacketType.Password, PasswordPrompt()).Serialize()); return false; }),
+                (() => "Run away", 0, async () => { Close(CloseStatusCode.Normal, "Couldn't guess password"); cts.Cancel(); return false; }));
 
             OnMessage += onMessage;
             OnOpen += onOpen;
@@ -69,72 +70,85 @@ namespace Yep.Network.Client
         }
 
 
-        private void onClose(object? sender, CloseEventArgs e)
+        private async void onClose(object? sender, CloseEventArgs e)
         {
-            //if (e.Code != 1) Connect(); // Try to reconnect if the connection closed with an error
-            Entry.playing = false;
             connected = false;
+            //Mon.Visible = false;
+
+            cts.Cancel();
+
+            Console.Clear();
+
+            c.colorPrintln($"**cyan**{Entry.header}\nDisconnected: **yellow**{e.Reason}\n\n**white**Press enter to return to the main menu...");
+            Console.ReadLine();
+            Sound.Beep((600, 0.1), (800, 0.1));
             sessionEnded.TrySetResult();
         }
 
         private void onOpen(object? sender, EventArgs e)
         {
             connected = true;
-            Send($"{NetworkCodes.Heartbeat}");
         }
 
         private async void onMessage(object? sender, MessageEventArgs e)
         {
-            string[] splitMessage = e.Data.Split('|');
-            int type = int.Parse(splitMessage[0]);
+            Packet message = Packet.Deserialize(e.Data);
 
-            switch (type)
+            switch (message.Type)
             {
-                case NetworkCodes.ConnectionReceived:
-                    ID = splitMessage[1];
+                case PacketType.ConnectionReceived:
+                    ID = message.Body[0];
                     Console.WriteLine("\nReceived a response from the server!");
                     break;
-                case NetworkCodes.Password:
+                case PacketType.Password:
                     if (Password != null)
-                        Send($"{NetworkCodes.Password}|{Password}");
+                        Send(Packet.New(PacketType.Password, Password).Serialize());
                     else
                     {
                         Sound.Beep((300, 0.1), (0, 0.05), (300, 0.1));
                         await menu.Navigate(0);
                     }
                     break;
-                case NetworkCodes.Name:
-                    Send($"{NetworkCodes.Name}|{Name}");
+                case PacketType.Name:
+                    if (message.Body.Count == 0)
+                        Send(Packet.New(PacketType.Name, Name).Serialize());
+                    else Name = message.Body[0];
+
                     break;
-                case NetworkCodes.Level:
-                    Level = MultiplayerSerialization.ToArray(splitMessage[1]);
+                case PacketType.Level:
+                    Level = Maze.Deserialize(message.Body[0]);
                     break;
-                case NetworkCodes.Forbidden:
-                    Mon.Push($"Received message from server: **red**{splitMessage[1]}**gray**");
+                case PacketType.Forbidden:
+                    Mon.Push($"Received message from server: **red**{message.Body[0]}**gray**");
                     break;
-                case NetworkCodes.Start:
+                case PacketType.Start:
                     RemotePlayersOnTile.Clear();
+                    if (PauseMenuOpen)
+                        break;
                     Sound.Beep((700, 0.1), (800, 0.1), (1000, 0.07));
                     Draw();
                     if (inputLoop == null)
-                        inputLoop = Task.Run(InputLoop);
+                        inputLoop = Task.Run(() => { InputLoop(cts.Token); });
                     break;
-                case NetworkCodes.PlayerPosition:
-                    int[] position = [.. splitMessage[1].Split(',').Select(int.Parse)];
-                    int[] oldPosition = [.. splitMessage[2].Split(',').Select(int.Parse)];
+                case PacketType.PlayerPosition:
+                    int[] position = [.. message.Body[0].Split(',').Select(int.Parse)];
+                    int[] oldPosition = [.. message.Body[1].Split(',').Select(int.Parse)];
 
                     if (!RemotePlayersOnTile.ContainsKey((position[0], position[1])))
                         RemotePlayersOnTile[(position[0], position[1])] = [];
                     if (!RemotePlayersOnTile.ContainsKey((oldPosition[0], oldPosition[1])))
                         RemotePlayersOnTile[(oldPosition[0], oldPosition[1])] = [];
 
+                    if (PauseMenuOpen)
+                        break;
+
                     var char_ = Maze.getChar(Level[oldPosition[0], oldPosition[1]]);
 
-                    if (splitMessage[3] == ID)
+                    if (message.Body[2] == ID)
                     {
                         if (Level[position[0], position[1]] == 3)
                         {
-                            Send($"{NetworkCodes.NextLevel}");
+                            Send(Packet.New(PacketType.NextLevel).Serialize());
                             break;
                         }
 
@@ -160,8 +174,8 @@ namespace Yep.Network.Client
 
                     if (!oldPosition.SequenceEqual(position))
                     {
-                        RemotePlayersOnTile[(position[0], position[1])].Add((splitMessage[3], splitMessage[4][0]));
-                        RemotePlayersOnTile[(oldPosition[0], oldPosition[1])].Remove((splitMessage[3], splitMessage[4][0]));
+                        RemotePlayersOnTile[(position[0], position[1])].Add((message.Body[2], message.Body[3][0]));
+                        RemotePlayersOnTile[(oldPosition[0], oldPosition[1])].Remove((message.Body[2], message.Body[3][0]));
                     }
 
                     if (PauseMenuOpen) break;
@@ -174,13 +188,13 @@ namespace Yep.Network.Client
                     if (!position.SequenceEqual(Position)) // Don't draw over the local player
                     {
                         Console.SetCursorPosition(position[0] * 2, position[1] + 1);
-                        Console.Write(splitMessage[4]);
+                        Console.Write(message.Body[3]);
                     }
 
                     break;
-                case NetworkCodes.UpdateTile:
-                    int[] tile = [.. splitMessage[1].Split(',').Select(int.Parse)];
-                    int newTile = int.Parse(splitMessage[2]);
+                case PacketType.UpdateTile:
+                    int[] tile = [.. message.Body[0].Split(',').Select(int.Parse)];
+                    int newTile = int.Parse(message.Body[1]);
                     Level[tile[0], tile[1]] = newTile;
 
                     if (!RemotePlayersOnTile.ContainsKey((tile[0], tile[1])))
@@ -194,17 +208,20 @@ namespace Yep.Network.Client
                         Console.Write(Maze.getChar(Level[tile[0], tile[1]]).Item1);
                     }
                     break;
-                case NetworkCodes.Score:
+                case PacketType.Score:
                     Sound.Beep((600, 0.05));
                     Score++;
                     break;
-                case NetworkCodes.PeerDisconnect:
+                case PacketType.PeerDisconnect:
                     
-                    int[] tile_ = [.. splitMessage[1].Split(',').Select(int.Parse)];
+                    int[] tile_ = [.. message.Body[0].Split(',').Select(int.Parse)];
 
-                    foreach (var item in RemotePlayersOnTile[(tile_[0], tile_[1])])
+                    if (!RemotePlayersOnTile.TryGetValue((tile_[0], tile_[1]), out List<(string ID, char Mover)>? items))
+                        break;
+
+                    foreach (var item in items)
                     {
-                        if (item.ID == splitMessage[2])
+                        if (item.ID == message.Body[1])
                         {
                             RemotePlayersOnTile[(tile_[0], tile_[1])].Remove(item);
                             break;
@@ -217,31 +234,31 @@ namespace Yep.Network.Client
                     Console.Write(Maze.getChar(Level[tile_[0], tile_[1]]).Item1);
 
                     break;
-                case NetworkCodes.Message:
+                case PacketType.Message:
                     // should send different IDs for different message types
-                    Mon.Push(splitMessage[1]);
+                    Mon.Push(message.Body[0]);
                     break;
             }
         }
 
-        private async Task InputLoop()
+        private async Task InputLoop(CancellationToken cancellationToken)
         {
-            while (Entry.playing)
+            while (!cancellationToken.IsCancellationRequested)
             {
                 var key = Console.ReadKey(true).Key;
                 switch (key)
                 {
                     case ConsoleKey.LeftArrow:
-                        Send($"{NetworkCodes.Move}|{(int)Player.Direction.Left}");
+                        Send(Packet.New(PacketType.Move, ((int)Player.Direction.Left).ToString()).Serialize());
                         break;
                     case ConsoleKey.RightArrow:
-                        Send($"{NetworkCodes.Move}|{(int)Player.Direction.Right}");
+                        Send(Packet.New(PacketType.Move, ((int)Player.Direction.Right).ToString()).Serialize());
                         break;
                     case ConsoleKey.UpArrow:
-                        Send($"{NetworkCodes.Move}|{(int)Player.Direction.Up}");
+                        Send(Packet.New(PacketType.Move, ((int)Player.Direction.Up).ToString()).Serialize());
                         break;
                     case ConsoleKey.DownArrow:
-                        Send($"{NetworkCodes.Move}|{(int)Player.Direction.Down}");
+                        Send(Packet.New(PacketType.Move, ((int)Player.Direction.Down).ToString()).Serialize());
                         break;
                     case ConsoleKey.Escape:
                         PauseMenuOpen = true;
@@ -285,7 +302,7 @@ namespace Yep.Network.Client
                     Console.Write(new string(char_.Item1, char_.Item2));
                 }
             }
-            Send($"{NetworkCodes.GetPlayers}");
+            Send(Packet.New(PacketType.GetPlayers).Serialize());
         }
     }
 }

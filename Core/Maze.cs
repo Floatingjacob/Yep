@@ -266,5 +266,43 @@ namespace Yep.Core
             }
         }
 
+        internal static int[,] Deserialize(string input)
+        {
+            string[] rows = input.Split(';', StringSplitOptions.RemoveEmptyEntries);
+            int rowCount = rows.Length;
+            int colCount = rows[0].Split(',').Length;
+
+            int[,] result = new int[rowCount, colCount];
+
+            for (int i = 0; i < rowCount; i++)
+            {
+                string[] cols = rows[i].Split(',');
+
+                for (int j = 0; j < colCount; j++)
+                    result[i, j] = int.Parse(cols[j]);
+            }
+
+            return result;
+        }
+
+        internal string Serialize()
+        {
+            int rowCount = Level.GetLength(0);
+            int colCount = Level.GetLength(1);
+            var rows = new string[rowCount];
+
+            for (int i = 0; i < rowCount; i++)
+            {
+                var cols = new string[colCount];
+                for (int j = 0; j < colCount; j++)
+                {
+                    cols[j] = Level[i, j].ToString();
+                }
+                rows[i] = string.Join(",", cols);
+            }
+
+            return string.Join(";", rows);
+        }
+
     }
 }

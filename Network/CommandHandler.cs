@@ -54,9 +54,7 @@
 
             string command = processedCommand[0];
 
-            Command? cmd;
-
-            if (!CommandRegistry.TryGetValue(command, out cmd))
+            if (!CommandRegistry.TryGetValue(command, out Command? cmd))
                 return false;
 
             processedCommand.RemoveAt(0);

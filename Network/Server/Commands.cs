@@ -11,6 +11,8 @@ namespace Yep.Network.Server
             cmh.RegisterCommand("join", "Joins the server in a new instance.", async (args) => Join());
             cmh.RegisterCommand("suck", "Teleports all players to the specified seed.", (args) => { Suck(args); return Task.CompletedTask; }, ["destination seed"], ["destination x", "destination y"]);
             cmh.RegisterCommand("password", "Returns the password if ran without an argument, otherwise changes the password.", (args) => { Password(args); return Task.CompletedTask; }, optionalArguments: ["\"password\""]);
+            cmh.RegisterCommand("clear", "Clears the monitor's output and history.", (args) => { server.mon.Clear(); return Task.CompletedTask; });
+            cmh.RegisterCommand("kick", "Disconnects the chosen player with an optional given reason.", async (args) => { Kick(args); }, ["player name"], ["reason"]);
         }
 
         public async Task<bool> TryRun(string commandString)
@@ -23,9 +25,9 @@ namespace Yep.Network.Server
             if (args.Count > 0)
             {
                 server.password = args[0];
-                c.colorPrintln($"\n**green**Server password is now \"{server.password ?? ""}\"");
+                server.mon.Push($"\n**green**Server password is now \"{server.password ?? ""}\"**white**");
             }
-            else c.colorPrintln($"\nThe server password is **red**\"{server.password ?? ""}\"");
+            else server.mon.Push($"\nThe server password is **red**\"{server.password ?? ""}\"**white**");
         }
 
         private void Stop()
@@ -36,7 +38,36 @@ namespace Yep.Network.Server
 
             server.wssv.Stop();
             server.mon.Push("Server stopped. Press any key to return to the main menu...");
+            server.cts.Cancel();
             Console.ReadKey();
+        }
+
+        private void Kick(List<string> args)
+        {
+            foreach(var kv in game.PlayerNames)
+            {
+                if (kv.Value == args[0])
+                {
+                    foreach(Session client in game.Clients)
+                    {
+                        if (client.ID == kv.Key)
+                        {
+                            if (args.Count == 2)
+                            {
+                                client.Disconnect(args[1]);
+                                server.mon.Push($"\nKicked \"{args[0]}\" with reason \"{args[1]}\"");
+                            }
+                            else
+                            {
+                                client.Disconnect("Kicked");
+                                server.mon.Push($"Kicked \"{args[0]}\"");
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+            server.mon.Push("\n**red**Player not found**white**");
         }
 
         private void Suck(List<string> args)
@@ -50,7 +81,7 @@ namespace Yep.Network.Server
                     foreach (Session client in game.Clients)
                     {
 
-                        client.send($"{NetworkCodes.Message}|{message}");
+                        client.send(Packet.New(PacketType.Message, message));
                         client.ChangeLevel(seed);
                     }
                     server.mon.Push(message);
@@ -74,7 +105,7 @@ namespace Yep.Network.Server
                     foreach (Session client in game.Clients)
                     {
 
-                        client.send($"{NetworkCodes.Message}|{message}");
+                        client.send(Packet.New(PacketType.Message, message));
                         client.ChangeLevel(seed, x, y);
                     }
                     
@@ -89,7 +120,7 @@ namespace Yep.Network.Server
         {
             if (!OperatingSystem.IsWindows())
             {
-                server.mon.Push("Your platform does not currently support using the JOIN command.\nPlease manually launch a separate instance and enter \"localhost\" as the ip.");
+                server.mon.Push("\nYour platform does not currently support using the JOIN command.\nPlease manually launch a separate instance and enter \"localhost\" as the ip.");
                 return;
             }
             string path = Path.GetFullPath(Environment.GetCommandLineArgs()[0]);
@@ -107,8 +138,10 @@ namespace Yep.Network.Server
             psi.ArgumentList.Add("Host");
 
             p.StartInfo = psi;
+
+            server.mon.Push("\nJoining server in new instance...");
+
             p.Start();
         }
-
     }
 }

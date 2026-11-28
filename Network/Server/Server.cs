@@ -11,6 +11,7 @@ namespace Yep.Network.Server
         internal WebSocketServer wssv = null!;
         internal Monitor mon;
         internal Commands commands = null!;
+        internal CancellationTokenSource cts = new();
 
         internal Server()
         {
@@ -23,7 +24,7 @@ namespace Yep.Network.Server
                 (() => $"Enemies (Currently {(game.enemiesEnabled ? "enabled" : "disabled")})", 0, async () => { game.enemiesEnabled = !game.enemiesEnabled; return true; }),
                 (() => "Back", 0, async () => { return false; }));
 
-            mon = new(this);
+            mon = new(cts.Token, this);
             commands = new(this, game);
             commands.RegisterAll();
             
@@ -34,7 +35,8 @@ namespace Yep.Network.Server
             wssv = new($"ws://0.0.0.0:{port}");
             wssv.AddWebSocketService("/", () => new Session(game, this));
 
-            game.mazes.Clear();
+            game.ClearMazes();
+
             game.NewLevel((int)game.startingSeed, game.startingLevelSize);
 
             wssv.Log.Level = WebSocketSharp.LogLevel.Error;
@@ -85,7 +87,6 @@ namespace Yep.Network.Server
         {
             if (string.IsNullOrWhiteSpace(name)) return false;
             if (name.Length <= 0) return false;
-            if (name.Contains('|')) return false;
             if (name.Length >= 20) return false;
             return true;
         }

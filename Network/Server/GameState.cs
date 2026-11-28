@@ -1,4 +1,5 @@
-﻿using Yep.Core;
+﻿using System.Collections.Immutable;
+using Yep.Core;
 
 namespace Yep.Network.Server
 {
@@ -11,26 +12,124 @@ namespace Yep.Network.Server
         internal uint levelSizeIncrement = 2;
         internal bool enemiesEnabled = true;
 
-        internal Dictionary<int, Maze> mazes = new();
-        public Dictionary<string, string> PlayerNames = new();
-        public Dictionary<string, int> PlayerScores = new();
-        public Dictionary<string, (int Seed, int[] Position, int[] OldPosition, char Mover)> PlayerInfo = new();
-        public List<Session> Clients = [];
+        internal ImmutableDictionary<int, Maze> mazes = ImmutableDictionary<int, Maze>.Empty;
+        internal ImmutableDictionary<int, Lock> mazeLocks = ImmutableDictionary<int, Lock>.Empty;
+        internal ImmutableDictionary<string, string> PlayerNames = ImmutableDictionary<string, string>.Empty;
+        internal ImmutableDictionary<string, int> PlayerScores = ImmutableDictionary<string, int>.Empty;
+        internal ImmutableDictionary<string, (int Seed, int[] Position, int[] OldPosition, char Mover)> PlayerInfo = ImmutableDictionary<string, (int Seed, int[] Position, int[] OldPosition, char Mover)>.Empty;
+        internal ImmutableList<Session> Clients = [];
 
-        internal void NewLevel(int seed, uint size)
+        private readonly Lock MazeLocksLock = new();
+        private readonly Lock PlayerScoresLock = new();
+        private readonly Lock MazeLock = new();
+        private readonly Lock PlayerNamesLock = new();
+        private readonly Lock PlayerInfoLock = new();
+        private readonly Lock ClientListLock = new();
+
+
+        internal Maze NewLevel(int seed, uint size)
         {
-            Maze level = new Maze
+            lock (MazeLock)
             {
-                Seed = seed,
-                Size = size,
-                EnemiesEnabled = enemiesEnabled
-            };
+                if (mazes.TryGetValue(seed, out Maze? maze))
+                    return maze;
 
-            level.Size = Math.Min(maxLevelSize, level.Size);
+                Maze level = new Maze
+                {
+                    Seed = seed,
+                    Size = size,
+                    EnemiesEnabled = enemiesEnabled
+                };
 
-            level.Generate(level.Size);
+                level.Size = Math.Min(maxLevelSize, level.Size);
 
-            mazes[seed] = level;
+                level.Generate(level.Size);
+
+                mazes = mazes.SetItem(seed, level);
+
+                return level;
+            }
+        }
+
+        internal void ClearMazes()
+        {
+            lock (MazeLock)
+                mazes = mazes.Clear();
+        }
+
+        internal void ModifyPlayerNames(string key, string? value = null, bool remove = false)
+        {
+            lock (PlayerNamesLock)
+            {
+                if (remove)
+                    PlayerNames = PlayerNames.Remove(key);
+                else
+                    PlayerNames = PlayerNames.SetItem(key, value ?? key);
+            }
+        }
+
+        internal void ModifyPlayerScores(string key, int? value = null, bool remove = false)
+        {
+            lock (PlayerScoresLock)
+            {
+                if (remove)
+                    PlayerScores = PlayerScores.Remove(key);
+                else PlayerScores = PlayerScores.SetItem(key, value ?? 0);
+            }
+        }
+
+        internal void ModifyPlayerInfo(string key, (int Seed, int[] Position, int[] OldPosition, char Mover)? value = null, bool remove = false)
+        {
+
+            if (remove)
+            {
+                lock (PlayerInfoLock)
+                {
+                    PlayerInfo = PlayerInfo.Remove(key);
+                    return;
+                }
+            }
+
+            var fallback = NewLevel((int)startingSeed, startingLevelSize).Player_.PlayerBlip;
+
+            lock (PlayerInfoLock)
+                PlayerInfo = PlayerInfo.SetItem(key, value ?? ((int)startingSeed, fallback, fallback, key[0]));
+
+        }
+
+        internal void ModifyClientList(Session client, bool remove)
+        {
+            lock (ClientListLock)
+            {
+                if (remove)
+                    Clients = Clients.Remove(client);
+                else Clients = Clients.Add(client);
+            }
+        }
+
+        internal void UpdateMazeEnemies(int seed, Session session)
+        {
+            lock (GetMazeLock(seed))
+                mazes[seed].UpdateEnemies(session);
+        }
+
+        internal void UpdateMazeTile(int seed, int x, int y, int newTile)
+        {
+            lock (GetMazeLock(seed))
+                mazes[seed].Level[x, y] = newTile;
+        }
+
+        private Lock GetMazeLock(int seed)
+        {
+            lock (MazeLocksLock) // xzibit approves
+            {
+                if (mazeLocks.TryGetValue(seed, out Lock? lock_))
+                    return lock_;
+
+                Lock newLock = new();
+                mazeLocks = mazeLocks.Add(seed, newLock);
+                return newLock;
+            }
         }
 
     }

@@ -1,6 +1,6 @@
 ﻿namespace Yep.Network
 {
-    internal class Monitor(Server.Server? server = null, Client.Client? client = null)
+    internal class Monitor(CancellationToken cancellationToken, Server.Server? server = null, Client.Client? client = null)
     {
         private List<string> History = [];
         private List<string> WrappedHistory = [];
@@ -21,14 +21,17 @@
 
             Console.CursorVisible = true;
 
-            while (Visible || server.wssv.IsListening )
+            while (!cancellationToken.IsCancellationRequested)
             {
+                if (client != null && !Visible)
+                    return;
+
                 lock (Lock_)
                     DrawArrow();
 
                 string? input = null;
 
-                while (string.IsNullOrWhiteSpace(input))
+                while (!cancellationToken.IsCancellationRequested && string.IsNullOrWhiteSpace(input))
                 {
 
                     ConsoleKeyInfo key = Console.ReadKey(true);
@@ -83,7 +86,7 @@
                         if (await client.commands.TryRun(input.Substring(1)) == false)
                             Push("\n**gray**Invalid command. Type \"/help\" for a list of commands.**white**");
                     }
-                    else client.Send($"{NetworkCodes.Message}|{input}");
+                    else client.Send(Packet.New(PacketType.Message, input).Serialize());
 
                     input = null;
                     continue;
@@ -174,6 +177,16 @@
             }
 
             return result;
+        }
+
+        internal void Clear()
+        {
+            lock (Lock_)
+            {
+                History.Clear();
+                WrappedHistory.Clear();
+                Console.Clear();
+            }
         }
 
     }
