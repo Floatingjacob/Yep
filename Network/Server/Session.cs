@@ -54,9 +54,6 @@ namespace Yep.Network.Server
         {
             Packet m = Packet.Deserialize(e.Data);
 
-            //string[] splitMessage = e.Data.Split('|');
-            //int type = int.Parse(splitMessage[0]);
-
             switch (m.Type)
             {
                 case PacketType.Password:
@@ -79,7 +76,7 @@ namespace Yep.Network.Server
 
                     ChangeLevel(nextLevel);
 
-                    string message = $"Player {game.PlayerNames[ID]} advanced to seed {nextLevel}";
+                    string message = $"{game.PlayerNames[ID]} advanced to seed {nextLevel}";
 
                     server.mon.Push(message);
                     Sessions.Broadcast(Packet.New(PacketType.Message, message).Serialize());
@@ -102,7 +99,7 @@ namespace Yep.Network.Server
                             else game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
                             break;
                         case Player.Direction.Right:
-                            if (playerInfo.Position[0] < game.mazes[playerInfo.Seed].Size && Player.CanMoveTo(game.mazes[playerInfo.Seed].Level[playerInfo.Position[0] + 1, playerInfo.Position[1]]))
+                            if (playerInfo.Position[0] < game.mazes[playerInfo.Seed].Size - 1 && Player.CanMoveTo(game.mazes[playerInfo.Seed].Level[playerInfo.Position[0] + 1, playerInfo.Position[1]]))
                                 game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0] + 1, playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
                             else game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
                             break;
@@ -112,7 +109,7 @@ namespace Yep.Network.Server
                             else game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
                             break;
                         case Player.Direction.Down:
-                            if (playerInfo.Position[1] < game.mazes[playerInfo.Seed].Size && Player.CanMoveTo(game.mazes[playerInfo.Seed].Level[playerInfo.Position[0], playerInfo.Position[1] + 1]))
+                            if (playerInfo.Position[1] < game.mazes[playerInfo.Seed].Size - 1 && Player.CanMoveTo(game.mazes[playerInfo.Seed].Level[playerInfo.Position[0], playerInfo.Position[1] + 1]))
                                 game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1] + 1], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
                             else game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
                             break;
@@ -181,6 +178,13 @@ namespace Yep.Network.Server
                         Send(Packet.New(PacketType.Forbidden, "You cannot request players right now.").Serialize());
                         break;
                     }
+
+                    if (m.Body.Count > 0 && m.Body[0] == "list")
+                    {
+                        Send(Packet.New(PacketType.Message, $"\n**green**A list of players has been assembled\n{server.PlayerInfos()}").Serialize());
+                        break;
+                    }
+
                     foreach (var player in game.PlayerInfo)
                     {
                         if (player.Value.Seed == game.PlayerInfo[ID].Seed)
@@ -216,6 +220,13 @@ namespace Yep.Network.Server
             Send(Packet.New(PacketType.Start).Serialize());
 
             int[] startingPos = [newLevel.Player_.PlayerBlip[0], newLevel.Player_.PlayerBlip[1]];
+            long max = newLevel.Size - 1;
+
+            if (max < x || x < 0 || max < y || y < 0)
+            {
+                x = null;
+                y = null;
+            }
 
             game.ModifyPlayerInfo(ID, (targetSeed, [x ?? startingPos[0], y ?? startingPos[1]], [x ?? startingPos[0], y ?? startingPos[1]], game.PlayerNames[ID][0]));
 

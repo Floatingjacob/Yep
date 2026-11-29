@@ -10,6 +10,7 @@ namespace Yep.Network.Server
         internal uint maxLevelSize = 59;
         internal uint startingLevelSize = 5;
         internal uint levelSizeIncrement = 2;
+        internal bool perfectMaze = false;
         internal bool enemiesEnabled = true;
 
         internal ImmutableDictionary<int, Maze> mazes = ImmutableDictionary<int, Maze>.Empty;
@@ -38,6 +39,7 @@ namespace Yep.Network.Server
                 {
                     Seed = seed,
                     Size = size,
+                    Perfect = perfectMaze,
                     EnemiesEnabled = enemiesEnabled
                 };
 

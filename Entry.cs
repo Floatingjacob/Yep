@@ -1,4 +1,5 @@
-﻿using Yep.Core;
+﻿using Yep;
+using Yep.Core;
 using Yep.Network.Client;
 using Yep.Network.Server;
 
@@ -20,7 +21,6 @@ class Entry
 
 ";
     private static Server server = new();
-
     private static Client client = new("ws://localhost:9450");
     private static Menu menu = new();
     private static Maze maze = new();
@@ -48,7 +48,7 @@ class Entry
 
         Menu.Screen multiplayerHost = menu.CreateScreen(3, header + " Host Multiplayer");
         multiplayerHost.AddOptions(
-            (() => "Start hosting", 0, () => { server.Host(); return Task.FromResult(true); }),
+            (() => "Start hosting", 0, () => { server.Host().Wait(); return Task.FromResult(true); }),
             (() => "Game settings", 3, () => { server.Configure(); return Task.FromResult(true); }),
             (() => $"Set password (Currently set to \"{server.password}\")", 3, () => { server.SetPassword(); return Task.FromResult(true); }),
             (() => "Back", 2, null));
@@ -89,7 +89,6 @@ class Entry
         }
         else
         {
-
             Console.Clear();
             c.colorPrint($"**cyan**{header} Enter the IP address of the server\n\n**yellow**> **red**", false);
 
@@ -113,6 +112,7 @@ class Entry
         Console.ResetColor();
 
         client.Name = name;
+        Configuration.SaveClientConfig(client);
 
     }
     private static void Singleplayer()

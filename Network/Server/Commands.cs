@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Security.Cryptography;
 
 namespace Yep.Network.Server
 {
@@ -13,6 +14,7 @@ namespace Yep.Network.Server
             cmh.RegisterCommand("password", "Returns the password if ran without an argument, otherwise changes the password.", (args) => { Password(args); return Task.CompletedTask; }, optionalArguments: ["\"password\""]);
             cmh.RegisterCommand("clear", "Clears the monitor's output and history.", (args) => { server.mon.Clear(); return Task.CompletedTask; });
             cmh.RegisterCommand("kick", "Disconnects the chosen player with an optional given reason.", async (args) => { Kick(args); }, ["player name"], ["reason"]);
+            cmh.RegisterCommand("list", "Displays the name, seed, score, and mover of all connected players.", (args) => { server.mon.Push($"\n**green**A list of players has been assembled\n{server.PlayerInfos()}**white**"); return Task.CompletedTask; });
         }
 
         public async Task<bool> TryRun(string commandString)
@@ -32,12 +34,12 @@ namespace Yep.Network.Server
 
         private void Stop()
         {
-            server.mon.Push("\nDisconnecting all clients and shutting down server");
+            server.mon.Push("\n**cyan**Disconnecting all clients and shutting down server...**white**");
             foreach (Session client in game.Clients.ToArray())
                 client.Disconnect("Server shutting down");
 
             server.wssv.Stop();
-            server.mon.Push("Server stopped. Press any key to return to the main menu...");
+            server.mon.Push("\n**green**Server stopped!\n\n**cyan**Press any key to return to the main menu...**white**");
             server.cts.Cancel();
             Console.ReadKey();
         }
@@ -76,7 +78,7 @@ namespace Yep.Network.Server
             {
                 if (int.TryParse(args[0], out int seed))
                 {
-                    string message = $"\nAll players were sent to seed {seed}";
+                    string message = $"**green**\nAll players were sent to seed {seed}**white**";
 
                     foreach (Session client in game.Clients)
                     {
@@ -87,21 +89,30 @@ namespace Yep.Network.Server
                     server.mon.Push(message);
                 }
                 else
-                    server.mon.Push("\nAll arguments must be valid whole numbers");
+                    server.mon.Push("\n**red**All arguments must be valid whole numbers**white**");
                 return;
             }
 
             if (args.Count == 2)
             {
-                server.mon.Push("\nYou must supply both an X and a Y value if you wish to set a destination tile");
+                server.mon.Push("\n**red**You must supply both an X and a Y value if you wish to choose a destination tile**white**");
                 return;
             }
 
             if (args.Count == 3)
             {
+
                 if (int.TryParse(args[0], out int seed) && int.TryParse(args[1], out int x) && int.TryParse(args[2], out int y))
                 {
-                    string message = $"\nAll players were sent to position ({x}, {y}) on seed {seed}";
+                    long max = (game.startingLevelSize + Math.Abs(seed - game.startingSeed) * game.levelSizeIncrement) - 1;
+
+                    if (max < x || x < 0 || max < y || y < 0)
+                    {
+                        server.mon.Push("\n**red**The destination tile is out of bounds.**white**");
+                        return;
+                    }
+
+                    string message = $"\n**green**All players were sent to position ({x}, {y}) on seed {seed}**white**";
                     foreach (Session client in game.Clients)
                     {
 
@@ -112,7 +123,7 @@ namespace Yep.Network.Server
                     server.mon.Push(message);
                 }
                 else
-                    server.mon.Push("\nAll arguments must be valid whole numbers");
+                    server.mon.Push("\n**red**All arguments must be valid whole numbers**white**");
                 return;
             }
         }
@@ -120,7 +131,7 @@ namespace Yep.Network.Server
         {
             if (!OperatingSystem.IsWindows())
             {
-                server.mon.Push("\nYour platform does not currently support using the JOIN command.\nPlease manually launch a separate instance and enter \"localhost\" as the ip.");
+                server.mon.Push("\n**dyellow**Your platform does not currently support using the JOIN command.**yellow**\nPlease manually launch a separate instance and enter \"localhost\" as the ip.**white**");
                 return;
             }
             string path = Path.GetFullPath(Environment.GetCommandLineArgs()[0]);

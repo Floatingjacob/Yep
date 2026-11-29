@@ -4,7 +4,7 @@ using Yep.Core;
 
 namespace Yep.Network.Client
 {
-    internal class Client(string url, params string[] protocols) : WebSocket(url, protocols)
+    internal class Client : WebSocket
     {
         private int[,] Level = new int[,] { };
         private int[] Position = [0, 0];
@@ -20,10 +20,16 @@ namespace Yep.Network.Client
         private Task inputLoop = null!;
         internal Commands commands = null!;
         private TaskCompletionSource sessionEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private CancellationTokenSource cts = new();
+        private CancellationTokenSource cts = null!;
+
+        internal Client(string url, params string[] protocols) : base (url, protocols)
+        {
+            Configuration.LoadClientConfig(this);
+        }
 
         internal async Task Initialize(string? autoPassword = null)
         {
+            cts = new();
             Mon = new(cts.Token, client: this);
             commands = new(this, Mon);
 
@@ -112,7 +118,11 @@ namespace Yep.Network.Client
                 case PacketType.Name:
                     if (message.Body.Count == 0)
                         Send(Packet.New(PacketType.Name, Name).Serialize());
-                    else Name = message.Body[0];
+                    else
+                    {
+                        Name = message.Body[0];
+                        Configuration.SaveClientConfig(this);
+                    }
 
                     break;
                 case PacketType.Level:

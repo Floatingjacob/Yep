@@ -10,6 +10,7 @@ namespace Yep.Core
         internal uint Size;
         internal int[,] Level = new int[,] { };
         private List<Enemy> Enemies = [];
+        internal bool Perfect = false;
         internal Player Player_ = new();
 
         internal void Generate(uint size = 31)
@@ -112,7 +113,7 @@ namespace Yep.Core
 
                     int randN = Rand.Next(0, 1001);
 
-                    if (Level[x, y] == -1 && 900 <= randN) // Breaks a wall
+                    if (Level[x, y] == -1 && 900 <= randN && !Perfect) // Breaks a wall
                     {                                      // Need to check if there is a path in between cells
                         Level[x, y] = 5;
                     }

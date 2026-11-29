@@ -38,9 +38,8 @@
         {
             string result = "";
 
-            foreach (var command in CommandRegistry)
-                if (command.Value.Description != null)
-                    result += $"\n**yellow**{command.Key}: **gray**{command.Value.Description}\n    Usage: **yellow**{command.Key} **dyellow**{string.Join(' ', command.Value.RequiredArguments.Select(x => $"<{x}>"))} **dgray**{string.Join(' ', command.Value.OptionalArguments.Select(x => $"[{x}]"))}";
+            foreach (var command in CommandRegistry.OrderBy(kvp => kvp.Key))
+                result += $"\n**yellow**{command.Key}: **gray**{command.Value.Description ?? "No description"}\n    Usage: **yellow**{command.Key} **dyellow**{string.Join(' ', command.Value.RequiredArguments.Select(x => $"<{x}>"))} **dgray**{string.Join(' ', command.Value.OptionalArguments.Select(x => $"[{x}]"))}";
 
             return result;
         }

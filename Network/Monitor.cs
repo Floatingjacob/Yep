@@ -117,6 +117,7 @@
             {
                 if (Console.WindowWidth != Width)
                 {
+                    Width = Console.WindowWidth;
                     WrappedHistory.Clear();
                     History.ForEach(x => Wrap(x).ForEach(WrappedHistory.Add));
                 }
@@ -126,8 +127,6 @@
 
             if (Visible || server != null)
             {
-                //List<string> wrappedHistory = [];
-
                 Console.Clear();
 
                 int availableRows = Console.WindowHeight - 1;
