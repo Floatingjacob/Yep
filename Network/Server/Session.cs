@@ -12,7 +12,7 @@ namespace Yep.Network.Server
             game.ModifyClientList(this, false);
             Send(Packet.New(PacketType.ConnectionReceived, ID).Serialize());
 
-            if (string.IsNullOrWhiteSpace(server.password))
+            if (string.IsNullOrWhiteSpace(Entry.game.serverPassword))
                 Initialize();
             else Send(Packet.New(PacketType.Password).Serialize());
         }
@@ -57,7 +57,7 @@ namespace Yep.Network.Server
             switch (m.Type)
             {
                 case PacketType.Password:
-                    if (m.Body[0] == server.password)
+                    if (m.Body[0] == Entry.game.serverPassword)
                         Initialize();
                     else Send(Packet.New(PacketType.Password).Serialize());
                     break;

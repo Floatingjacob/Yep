@@ -20,6 +20,7 @@ class Entry
                    |__/ 
 
 ";
+    internal static GameState game = new();
     private static Server server = new();
     private static Client client = new("ws://localhost:9450");
     private static Menu menu = new();
@@ -34,12 +35,14 @@ class Entry
         main.AddOptions(
             (() => "Singleplayer", 1, null),
             (() => "Multiplayer", 2, null),
+            (() => "Game settings", 0, () => { Configuration.Configure().Wait(); return Task.FromResult(true); }),
             (() => "Exit", -1, async () => { Environment.Exit(0); return false; }));
 
         Menu.Screen singleplayer = menu.CreateScreen(1, header + " Singleplayer");
         singleplayer.AddOptions(
             (() => "Start", 0, async () => { Singleplayer(); return true; }),
             (() => "Back", 0, null));
+
         Menu.Screen multiplayer = menu.CreateScreen(2, header + " Multiplayer");
         multiplayer.AddOptions(
             (() => "Host", 3, null),
@@ -49,8 +52,7 @@ class Entry
         Menu.Screen multiplayerHost = menu.CreateScreen(3, header + " Host Multiplayer");
         multiplayerHost.AddOptions(
             (() => "Start hosting", 0, () => { server.Host().Wait(); return Task.FromResult(true); }),
-            (() => "Game settings", 3, () => { server.Configure(); return Task.FromResult(true); }),
-            (() => $"Set password (Currently set to \"{server.password}\")", 3, () => { server.SetPassword(); return Task.FromResult(true); }),
+            (() => $"Set password (Currently set to \"{Entry.game.serverPassword}\")", 3, () => { server.SetPassword(); return Task.FromResult(true); }),
             (() => "Back", 2, null));
 
         Menu.Screen multiplayerJoin = menu.CreateScreen(4, header + " Join Multiplayer");
@@ -63,7 +65,6 @@ class Entry
         paused.AddOptions(
             (() => "Resume", 0, () => { maze.Draw(); return Task.FromResult(false); }),
             (() => "Exit to main menu", 0, () => { playing = false; return Task.FromResult(false); }));
-
 
         if (args.Length > 0)
         {
@@ -118,8 +119,8 @@ class Entry
     private static void Singleplayer()
     {
         playing = true;
-        maze = new();
-        maze.Generate(5);
+        maze = new() { EnemiesEnabled = game.enemiesEnabled, Perfect = game.perfectMaze, Seed = (int)game.startingSeed};
+        maze.Generate(game.AiMode, game.startingLevelSize);
         maze.Draw();
 
         while (playing)
@@ -141,7 +142,7 @@ class Entry
                     break;
                 case ConsoleKey.Enter:
                     maze.Seed++;
-                    maze.Generate(51);
+                    maze.Generate(game.AiMode, game.maxLevelSize);
                     maze.Draw();
                     break;
                 case ConsoleKey.Escape:
@@ -151,5 +152,10 @@ class Entry
 
             }
         }
+    }
+    internal static int Wrap(int value, int min, int max)
+    {
+        return ((value - min) % (max - min + 1) + (max - min + 1))
+               % (max - min + 1) + min;
     }
 }

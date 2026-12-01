@@ -1,5 +1,5 @@
 ﻿using System.Diagnostics;
-using System.Security.Cryptography;
+using Yep.Core;
 
 namespace Yep.Network.Server
 {
@@ -26,10 +26,10 @@ namespace Yep.Network.Server
         {
             if (args.Count > 0)
             {
-                server.password = args[0];
-                server.mon.Push($"\n**green**Server password is now \"{server.password ?? ""}\"**white**");
+                Entry.game.serverPassword = args[0];
+                server.mon.Push($"\n**green**Server password is now \"{Entry.game.serverPassword ?? ""}\"**white**");
             }
-            else server.mon.Push($"\nThe server password is **red**\"{server.password ?? ""}\"**white**");
+            else server.mon.Push($"\nThe server password is **red**\"{Entry.game.serverPassword ?? ""}\"**white**");
         }
 
         private void Stop()
@@ -145,7 +145,7 @@ namespace Yep.Network.Server
             ProcessStartInfo psi = new() { FileName = path, UseShellExecute = true };
 
             psi.ArgumentList.Add("localhost");
-            psi.ArgumentList.Add(server.password);
+            psi.ArgumentList.Add(Entry.game.serverPassword);
             psi.ArgumentList.Add("Host");
 
             p.StartInfo = psi;

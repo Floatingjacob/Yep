@@ -1,7 +1,8 @@
 ﻿using System.Collections.Immutable;
-using Yep.Core;
+using System.Drawing;
+using Yep.Network.Server;
 
-namespace Yep.Network.Server
+namespace Yep.Core
 {
     internal class GameState
     {
@@ -10,8 +11,11 @@ namespace Yep.Network.Server
         internal uint maxLevelSize = 59;
         internal uint startingLevelSize = 5;
         internal uint levelSizeIncrement = 2;
+        internal uint maxEnemyStepsWithoutSight = 15;
         internal bool perfectMaze = false;
         internal bool enemiesEnabled = true;
+        internal Enemy.AiMode AiMode = Enemy.AiMode.BFS;
+        internal string serverPassword = "";
 
         internal ImmutableDictionary<int, Maze> mazes = ImmutableDictionary<int, Maze>.Empty;
         internal ImmutableDictionary<int, Lock> mazeLocks = ImmutableDictionary<int, Lock>.Empty;
@@ -38,14 +42,12 @@ namespace Yep.Network.Server
                 Maze level = new Maze
                 {
                     Seed = seed,
-                    Size = size,
+                    Size = Math.Min(maxLevelSize, size),
                     Perfect = perfectMaze,
                     EnemiesEnabled = enemiesEnabled
                 };
 
-                level.Size = Math.Min(maxLevelSize, level.Size);
-
-                level.Generate(level.Size);
+                level.Generate(AiMode, level.Size);
 
                 mazes = mazes.SetItem(seed, level);
 

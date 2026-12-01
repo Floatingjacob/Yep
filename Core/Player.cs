@@ -18,6 +18,8 @@
         internal bool Move(Direction direction)
         {
             int oldX = PlayerBlip[0];
+
+
             var char_ = Maze.getChar(Maze_.Level[PlayerBlip[0], PlayerBlip[1]]);
             bool canMove = true;
 
@@ -91,9 +93,9 @@
                     Sound.Beep((700, 0.1), (800, 0.1), (1000, 0.07));
 
                     Maze_.Seed++;
-                    Maze_.Size += 4;
-                    Maze_.Initialize(Maze_.Size);
-                    Maze_.Generate(Maze_.Size);
+                    Maze_.Size += Entry.game.levelSizeIncrement;
+                    Maze_.Initialize(Maze_.Size, Maze_.EnemyAiMode);
+                    Maze_.Generate(Maze_.EnemyAiMode, Maze_.Size);
                     Maze_.Draw();
                     break;
                 case 5:

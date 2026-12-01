@@ -4,6 +4,7 @@ namespace Yep.Core
 {
     internal class Maze
     {
+        internal Dictionary<string, int[,]> DistanceMaps = new();
         internal int Seed = 0;
         internal Random Rand = null!;
         internal bool EnemiesEnabled = true;
@@ -12,8 +13,9 @@ namespace Yep.Core
         private List<Enemy> Enemies = [];
         internal bool Perfect = false;
         internal Player Player_ = new();
+        internal Enemy.AiMode EnemyAiMode;
 
-        internal void Generate(uint size = 31)
+        internal void Generate(Enemy.AiMode enemyAiMode, uint size)
         {
             Rand = new(Seed);
 
@@ -21,7 +23,7 @@ namespace Yep.Core
 
             Size = size;
 
-            Initialize(size);
+            Initialize(size, enemyAiMode);
 
             builder[0] = Rand.Next(0, (int)size) | 1; // Random odd-numbered starting position for the builder
             if (builder[0] > size - 1) builder[0] -= 2;
@@ -119,8 +121,8 @@ namespace Yep.Core
                     }
                     if (EnemiesEnabled && Level[x, y] == 5 && 990 <= randN && Enemies.Count < Math.Floor(size / 3.0)) // Spawns an enemy
                     {
-                        Enemy enemy = new();
-                        enemy.Initalize(this, [x, y]);
+                        Enemy enemy = new() { aiMode = EnemyAiMode, Tile = 5};
+                        enemy.Initalize(this, x, y);
                         Enemies.Add(enemy);
                     }
 
@@ -244,9 +246,10 @@ namespace Yep.Core
             }
         }
 
-        internal void Initialize(uint size)
+        internal void Initialize(uint size, Enemy.AiMode enemyAiMode)
         {
             Level = new int[size, size];
+            EnemyAiMode = enemyAiMode;
             Enemies.Clear();
             Player_ = new();
 
@@ -265,6 +268,13 @@ namespace Yep.Core
             {
                 enemy.Move(multiplayerSession);
             }
+        }
+
+        internal bool HasTile(int x, int y)
+        {
+            if (Level.GetLength(0) > x && Level.GetLength(1) > y && x >= 0 && y >= 0)
+                return true;
+            return false;
         }
 
         internal static int[,] Deserialize(string input)
