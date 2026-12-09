@@ -1,4 +1,5 @@
-﻿using WebSocketSharp;
+﻿using System.Drawing;
+using WebSocketSharp;
 using WebSocketSharp.Server;
 using Yep.Core;
 
@@ -20,11 +21,11 @@ namespace Yep.Network.Server
         private void Initialize()
         {
             authenticated = true;
-            int[] startingPos = [game.mazes[(int)game.startingSeed].Player_.PlayerBlip[0], game.mazes[(int)game.startingSeed].Player_.PlayerBlip[1]];
+            Point startingPos = game.mazes[(int)game.startingSeed].Entrance;
             game.ModifyPlayerInfo(ID, (0, startingPos, startingPos, ID[0]));
             game.ModifyPlayerScores(ID, 0);
             Send(Packet.New(PacketType.Name).Serialize());
-            Send(Packet.New(PacketType.Level, game.mazes[(int)game.startingSeed].Serialize(), string.Join(',', game.mazes[(int)game.startingSeed].Player_.PlayerBlip)).Serialize());
+            Send(Packet.New(PacketType.Level, game.mazes[(int)game.startingSeed].Serialize(), string.Join(',', game.mazes[(int)game.startingSeed].Entrance)).Serialize());
             Send(Packet.New(PacketType.Start).Serialize());
         }
 
@@ -41,7 +42,7 @@ namespace Yep.Network.Server
             {
                 foreach (var player in game.PlayerInfo)
                     if (player.Value.Seed == game.PlayerInfo[ID].Seed && player.Key != ID)
-                        Sessions.SendTo(Packet.New(PacketType.PeerDisconnect, $"{game.PlayerInfo[ID].Position[0]},{game.PlayerInfo[ID].Position[1]}", ID).Serialize(), player.Key);
+                        Sessions.SendTo(Packet.New(PacketType.PeerDisconnect, $"{game.PlayerInfo[ID].Position.X},{game.PlayerInfo[ID].Position.Y}", ID).Serialize(), player.Key);
 
                 game.ModifyPlayerInfo(ID, remove: true);
                 game.ModifyPlayerNames(ID, remove: true);
@@ -71,7 +72,7 @@ namespace Yep.Network.Server
 
                     Maze currentLevel = game.mazes[nextLevel - 1];
 
-                    if (currentLevel.Level[game.PlayerInfo[ID].Position[0], game.PlayerInfo[ID].Position[1]] != 3)
+                    if (currentLevel.Level[game.PlayerInfo[ID].Position.X, game.PlayerInfo[ID].Position.Y] != Tile.TileType.Exit)
                         break;
 
                     ChangeLevel(nextLevel);
@@ -89,39 +90,70 @@ namespace Yep.Network.Server
                         Send(Packet.New(PacketType.Forbidden, "You cannot move right now.").Serialize());
                         break;
                     }
-                    (int Seed, int[] Position, int[] OldPosition, char Mover) playerInfo = game.PlayerInfo[ID];
+                    (int Seed, Point Position, Point OldPosition, char Mover) playerInfo = game.PlayerInfo[ID];
+
+                    Point direction = new(0, 0);
 
                     switch ((Player.Direction)int.Parse(m.Body[0]))
                     {
                         case Player.Direction.Left:
-                            if (playerInfo.Position[0] > 0 && Player.CanMoveTo(game.mazes[playerInfo.Seed].Level[playerInfo.Position[0] - 1, playerInfo.Position[1]]))
-                                game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0] - 1, playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
-                            else game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
+                            direction = new(-1, 0);
                             break;
                         case Player.Direction.Right:
-                            if (playerInfo.Position[0] < game.mazes[playerInfo.Seed].Size - 1 && Player.CanMoveTo(game.mazes[playerInfo.Seed].Level[playerInfo.Position[0] + 1, playerInfo.Position[1]]))
-                                game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0] + 1, playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
-                            else game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
+                            direction = new(1, 0);
                             break;
                         case Player.Direction.Up:
-                            if (playerInfo.Position[1] > 0 && Player.CanMoveTo(game.mazes[playerInfo.Seed].Level[playerInfo.Position[0], playerInfo.Position[1] - 1]))
-                                game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1] - 1], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
-                            else game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
+                            direction = new(0, -1);
                             break;
                         case Player.Direction.Down:
-                            if (playerInfo.Position[1] < game.mazes[playerInfo.Seed].Size - 1 && Player.CanMoveTo(game.mazes[playerInfo.Seed].Level[playerInfo.Position[0], playerInfo.Position[1] + 1]))
-                                game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1] + 1], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
-                            else game.ModifyPlayerInfo(ID, (playerInfo.Seed, [playerInfo.Position[0], playerInfo.Position[1]], [playerInfo.Position[0], playerInfo.Position[1]], playerInfo.Mover));
+                            direction = new(0, 1);
                             break;
                     }
 
+                    Point newPos = new(playerInfo.Position.X + direction.X, playerInfo.Position.Y + direction.Y);
+                    Tile.TileType targetTile = game.mazes[playerInfo.Seed].Level[newPos.X, newPos.Y];
+    
+                    if (targetTile == Tile.TileType.Enemy)
+                    {   // If the player moves into an enemy, they lose 10 points or get sent back to the previous seed if they don't have enough points
+                        
+                        foreach(Enemy enemy in game.mazes[playerInfo.Seed].Enemies)
+                        {
+                            // Remove enemy regardless of how many points the player has, so it can't spawn camp the player
+                            if (enemy.Position == newPos)
+                            {
+                                game.mazes[playerInfo.Seed].Enemies.Remove(enemy);
+                                break;
+                            }
+                        }
+
+                        UpdateTile(playerInfo.Seed, newPos, Tile.TileType.Path);
+
+                        if (game.PlayerScores[ID] >= 10)
+                        {
+                            game.ModifyPlayerScores(ID, game.PlayerScores[ID] - 10);
+                            Send(Packet.New(PacketType.Score, game.PlayerScores[ID].ToString()).Serialize());
+                        }
+                        else
+                        {
+                            string message__ = $"{game.PlayerNames[ID]} was found by an enemy and sent to seed {Math.Max(0, playerInfo.Seed - game.enemyLevelPenalty)}";
+                            server.mon.Push(message__);
+                            Send(Packet.New(PacketType.Message, message__).Serialize());
+                            ChangeLevel(Math.Max(0, playerInfo.Seed - 1));
+                            break;
+                        }
+                    }
+
+                    if (Player.CanMoveTo(targetTile))
+                        game.ModifyPlayerInfo(ID, (playerInfo.Seed, newPos, playerInfo.Position, playerInfo.Mover));
+                    else game.ModifyPlayerInfo(ID, (playerInfo.Seed, playerInfo.Position, playerInfo.Position, playerInfo.Mover));
+
                     SendPlayer();
 
-                    switch (game.mazes[playerInfo.Seed].Level[game.PlayerInfo[ID].Position[0], game.PlayerInfo[ID].Position[1]])
+                    switch (game.mazes[playerInfo.Seed].Level[game.PlayerInfo[ID].Position.X, game.PlayerInfo[ID].Position.Y])
                     {
-                        case 5:
+                        case Tile.TileType.Point:
                             game.ModifyPlayerScores(ID, game.PlayerScores[ID] + 1);
-                            UpdateTile(playerInfo.Seed, game.PlayerInfo[ID].Position[0], game.PlayerInfo[ID].Position[1], 0);
+                            UpdateTile(playerInfo.Seed, game.PlayerInfo[ID].Position, Tile.TileType.Path);
                             Send(Packet.New(PacketType.Score, game.PlayerScores[ID].ToString()).Serialize());
                             break;
                     }
@@ -189,24 +221,22 @@ namespace Yep.Network.Server
                     {
                         if (player.Value.Seed == game.PlayerInfo[ID].Seed)
                         {
-                            Send(Packet.New(PacketType.PlayerPosition, $"{player.Value.Position[0]},{player.Value.Position[1]}", $"{player.Value.OldPosition[0]},{player.Value.OldPosition[1]}", player.Key, player.Value.Mover.ToString()).Serialize());
+                            Send(Packet.New(PacketType.PlayerPosition, $"{player.Value.Position.X},{player.Value.Position.Y}", $"{player.Value.OldPosition.X},{player.Value.OldPosition.Y}", player.Key, player.Value.Mover.ToString()).Serialize());
                         }
                     }
                     break;
             }
         }
 
-        internal void UpdateTile(int seed, int x, int y, int newTile)
+        internal void UpdateTile(int seed, Point target, Tile.TileType newTile)
         {
-            //Console.WriteLine($"Changing tile ({x}, {y}) in seed {seed} to {newTile}");
-
-            game.UpdateMazeTile(seed, x, y, newTile);
+            game.UpdateMazeTile(seed, target.X, target.Y, newTile);
 
             foreach (var player in game.PlayerInfo)
             {
                 if (player.Value.Seed == game.PlayerInfo[ID].Seed)
                 {
-                    Sessions.SendTo(Packet.New(PacketType.UpdateTile, $"{x},{y}", newTile.ToString()).Serialize(), player.Key);
+                    Sessions.SendTo(Packet.New(PacketType.UpdateTile, $"{target.X},{target.Y}", ((int)newTile).ToString()).Serialize(), player.Key);
                 }
             }
         }
@@ -216,10 +246,11 @@ namespace Yep.Network.Server
 
             Maze newLevel = game.NewLevel(targetSeed, game.startingLevelSize + (uint)Math.Abs(targetSeed - game.startingSeed) * game.levelSizeIncrement);
 
-            Send(Packet.New(PacketType.Level, newLevel.Serialize(), string.Join(',', newLevel.Player_.PlayerBlip)).Serialize());
+            Send(Packet.New(PacketType.Level, newLevel.Serialize(), string.Join(',', newLevel.Entrance)).Serialize());
             Send(Packet.New(PacketType.Start).Serialize());
 
-            int[] startingPos = [newLevel.Player_.PlayerBlip[0], newLevel.Player_.PlayerBlip[1]];
+            Point startingPos = newLevel.Entrance;
+
             long max = newLevel.Size - 1;
 
             if (max < x || x < 0 || max < y || y < 0)
@@ -228,7 +259,7 @@ namespace Yep.Network.Server
                 y = null;
             }
 
-            game.ModifyPlayerInfo(ID, (targetSeed, [x ?? startingPos[0], y ?? startingPos[1]], [x ?? startingPos[0], y ?? startingPos[1]], game.PlayerNames[ID][0]));
+            game.ModifyPlayerInfo(ID, (targetSeed, new Point(x ?? startingPos.X, y ?? startingPos.Y), new Point(x ?? startingPos.X, y ?? startingPos.Y), game.PlayerNames[ID][0]));
 
             SendPlayer();
         }
@@ -245,7 +276,7 @@ namespace Yep.Network.Server
             {
                 if (player.Value.Seed == game.PlayerInfo[ID].Seed)
                 {
-                    Sessions.SendTo(Packet.New(PacketType.PlayerPosition, $"{game.PlayerInfo[ID].Position[0]},{game.PlayerInfo[ID].Position[1]}", $"{game.PlayerInfo[ID].OldPosition[0]},{game.PlayerInfo[ID].OldPosition[1]}", ID, game.PlayerInfo[ID].Mover.ToString()).Serialize(), player.Key);
+                    Sessions.SendTo(Packet.New(PacketType.PlayerPosition, $"{game.PlayerInfo[ID].Position.X},{game.PlayerInfo[ID].Position.Y}", $"{game.PlayerInfo[ID].OldPosition.X},{game.PlayerInfo[ID].OldPosition.Y}", ID, game.PlayerInfo[ID].Mover.ToString()).Serialize(), player.Key);
                 }
             }
         }

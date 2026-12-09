@@ -12,6 +12,8 @@ namespace Yep.Core
         internal uint startingLevelSize = 5;
         internal uint levelSizeIncrement = 2;
         internal uint maxEnemyStepsWithoutSight = 15;
+        internal uint playerRange = 5;
+        internal int enemyLevelPenalty = 1;
         internal bool perfectMaze = false;
         internal bool enemiesEnabled = true;
         internal Enemy.AiMode AiMode = Enemy.AiMode.BFS;
@@ -21,7 +23,7 @@ namespace Yep.Core
         internal ImmutableDictionary<int, Lock> mazeLocks = ImmutableDictionary<int, Lock>.Empty;
         internal ImmutableDictionary<string, string> PlayerNames = ImmutableDictionary<string, string>.Empty;
         internal ImmutableDictionary<string, int> PlayerScores = ImmutableDictionary<string, int>.Empty;
-        internal ImmutableDictionary<string, (int Seed, int[] Position, int[] OldPosition, char Mover)> PlayerInfo = ImmutableDictionary<string, (int Seed, int[] Position, int[] OldPosition, char Mover)>.Empty;
+        internal ImmutableDictionary<string, (int Seed, Point Position, Point OldPosition, char Mover)> PlayerInfo = ImmutableDictionary<string, (int Seed, Point Position, Point OldPosition, char Mover)>.Empty;
         internal ImmutableList<Session> Clients = [];
 
         private readonly Lock MazeLocksLock = new();
@@ -82,7 +84,7 @@ namespace Yep.Core
             }
         }
 
-        internal void ModifyPlayerInfo(string key, (int Seed, int[] Position, int[] OldPosition, char Mover)? value = null, bool remove = false)
+        internal void ModifyPlayerInfo(string key, (int Seed, Point Position, Point OldPosition, char Mover)? value = null, bool remove = false)
         {
 
             if (remove)
@@ -117,7 +119,7 @@ namespace Yep.Core
                 mazes[seed].UpdateEnemies(session);
         }
 
-        internal void UpdateMazeTile(int seed, int x, int y, int newTile)
+        internal void UpdateMazeTile(int seed, int x, int y, Tile.TileType newTile)
         {
             lock (GetMazeLock(seed))
                 mazes[seed].Level[x, y] = newTile;

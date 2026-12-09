@@ -1,4 +1,6 @@
-﻿using System.Data;
+﻿using System.ComponentModel.Design;
+using System.Data;
+using System.Drawing;
 using WebSocketSharp;
 using Yep.Core;
 
@@ -6,9 +8,9 @@ namespace Yep.Network.Client
 {
     internal class Client : WebSocket
     {
-        private int[,] Level = new int[,] { };
-        private int[] Position = [0, 0];
-        private Dictionary<(int x, int y), List<(string ID, char Mover)>> RemotePlayersOnTile = new();
+        private Tile.TileType[,] Level = new Tile.TileType[,] { };
+        private Point Position = new(0, 0);
+        private Dictionary<Point, List<(string ID, char Mover)>> RemotePlayersOnTile = new();
         private string ID = null!;
         private int Score = 0;
         private Menu menu = new();
@@ -39,7 +41,7 @@ namespace Yep.Network.Client
                 Password = autoPassword;
 
             Score = 0;
-            Level = new int[,] { };
+            Level = new Tile.TileType[,] { };
 
             Menu.Screen paused = menu.CreateScreen(-1, Entry.header + " Paused");
             paused.AddOptions(
@@ -137,26 +139,25 @@ namespace Yep.Network.Client
                         break;
                     Sound.Beep((700, 0.1), (800, 0.1), (1000, 0.07));
                     Draw();
-                    if (inputLoop == null)
-                        inputLoop = Task.Run(() => { InputLoop(cts.Token); });
+                    inputLoop ??= Task.Run(() => { InputLoop(cts.Token); });
                     break;
                 case PacketType.PlayerPosition:
-                    int[] position = [.. message.Body[0].Split(',').Select(int.Parse)];
-                    int[] oldPosition = [.. message.Body[1].Split(',').Select(int.Parse)];
+                    Point position = new(int.Parse(message.Body[0].Split(',')[0]), int.Parse(message.Body[0].Split(',')[1]));
+                    Point oldPosition = new(int.Parse(message.Body[1].Split(',')[0]), int.Parse(message.Body[1].Split(',')[1]));
 
-                    if (!RemotePlayersOnTile.ContainsKey((position[0], position[1])))
-                        RemotePlayersOnTile[(position[0], position[1])] = [];
-                    if (!RemotePlayersOnTile.ContainsKey((oldPosition[0], oldPosition[1])))
-                        RemotePlayersOnTile[(oldPosition[0], oldPosition[1])] = [];
+                    if (!RemotePlayersOnTile.ContainsKey(position))
+                        RemotePlayersOnTile[position] = [];
+                    if (!RemotePlayersOnTile.ContainsKey(oldPosition))
+                        RemotePlayersOnTile[oldPosition] = [];
 
                     if (PauseMenuOpen)
                         break;
 
-                    var char_ = Maze.getChar(Level[oldPosition[0], oldPosition[1]]);
+                    var char_ = Tile.getChar(Level[oldPosition.X, oldPosition.Y]);
 
                     if (message.Body[2] == ID)
                     {
-                        if (Level[position[0], position[1]] == 3)
+                        if (Level[position.X, position.Y] == Tile.TileType.Exit)
                         {
                             Send(Packet.New(PacketType.NextLevel).Serialize());
                             break;
@@ -164,84 +165,87 @@ namespace Yep.Network.Client
 
                         Position = position;
 
-                        if (position.SequenceEqual(oldPosition))
+                        if (position == oldPosition)
                             Sound.Beep((200, 0.05)); // Can't move
-                        else if (Level[position[0], position[1]] == 0) 
+                        else if (Level[position.X, position.Y] == Tile.TileType.Path) 
                             Sound.Beep((500, 0.05)); // On empty tile
 
-                        Console.SetCursorPosition(oldPosition[0] * 2, oldPosition[1] + 1);
+                        Console.SetCursorPosition(oldPosition.X * 2, oldPosition.Y + 1);
 
-                        if (RemotePlayersOnTile[(oldPosition[0], oldPosition[1])].Count > 0) // If one or more remote players are on the tile, redraw one
-                            Console.Write(RemotePlayersOnTile[(oldPosition[0], oldPosition[1])][0].Mover);
+                        if (RemotePlayersOnTile[oldPosition].Count > 0) // If one or more remote players are on the tile, redraw one
+                            Console.Write(RemotePlayersOnTile[oldPosition][0].Mover);
                         else Console.Write(new string(char_.Item1, char_.Item2));
 
-                        Console.SetCursorPosition(position[0] * 2, position[1] + 1);
-                        Console.Write(Maze.getChar(1).Item1);
+                        Console.SetCursorPosition(position.X * 2, position.Y + 1);
+                        Console.Write(Tile.getChar(Tile.TileType.Player).Item1);
 
                         Console.ForegroundColor = ConsoleColor.White;
                         break;
                     }
 
-                    if (!oldPosition.SequenceEqual(position))
+                    if (oldPosition != position)
                     {
-                        RemotePlayersOnTile[(position[0], position[1])].Add((message.Body[2], message.Body[3][0]));
-                        RemotePlayersOnTile[(oldPosition[0], oldPosition[1])].Remove((message.Body[2], message.Body[3][0]));
+                        RemotePlayersOnTile[position].Add((message.Body[2], message.Body[3][0]));
+                        RemotePlayersOnTile[oldPosition].Remove((message.Body[2], message.Body[3][0]));
                     }
 
                     if (PauseMenuOpen) break;
 
-                    if (!oldPosition.SequenceEqual(Position)) // Don't draw over the local player
+                    if (oldPosition != Position) // Don't draw over the local player
                     {
-                        Console.SetCursorPosition(oldPosition[0] * 2, oldPosition[1] + 1);
+                        Console.SetCursorPosition(oldPosition.X * 2, oldPosition.Y + 1);
                         Console.Write(new string(char_.Item1, char_.Item2));
                     }
-                    if (!position.SequenceEqual(Position)) // Don't draw over the local player
+                    if (position != Position) // Don't draw over the local player
                     {
-                        Console.SetCursorPosition(position[0] * 2, position[1] + 1);
+                        Console.SetCursorPosition(position.X * 2, position.Y + 1);
                         Console.Write(message.Body[3]);
                     }
 
                     break;
                 case PacketType.UpdateTile:
-                    int[] tile = [.. message.Body[0].Split(',').Select(int.Parse)];
-                    int newTile = int.Parse(message.Body[1]);
-                    Level[tile[0], tile[1]] = newTile;
+                    Point tile = new(int.Parse(message.Body[0].Split(',')[0]), int.Parse(message.Body[0].Split(',')[1]));
+                    Tile.TileType newTile = (Tile.TileType)int.Parse(message.Body[1]);
+                    Level[tile.X, tile.Y] = newTile;
 
-                    if (!RemotePlayersOnTile.ContainsKey((tile[0], tile[1])))
-                        RemotePlayersOnTile[(tile[0], tile[1])] = [];
+                    if (!RemotePlayersOnTile.ContainsKey(tile))
+                        RemotePlayersOnTile[tile] = [];
 
                     if (PauseMenuOpen) break;
 
-                    if (newTile == 4 || !tile.SequenceEqual(Position) && RemotePlayersOnTile[(tile[0], tile[1])].Count <= 0)
+                    if (newTile == Tile.TileType.Enemy || tile != Position && RemotePlayersOnTile[tile].Count <= 0)
                     { // Enemies can draw over local and remote players
-                        Console.SetCursorPosition(tile[0] * 2, tile[1] + 1);
-                        Console.Write(Maze.getChar(Level[tile[0], tile[1]]).Item1);
+                        Console.SetCursorPosition(tile.X * 2, tile.Y + 1);
+                        Console.Write(Tile.getChar(Level[tile.X, tile.Y]).Item1);
                     }
                     break;
                 case PacketType.Score:
                     Sound.Beep((600, 0.05));
-                    Score++;
+                    if (int.TryParse(message.Body[0], out int newScore))
+                        Score = newScore;
+                    else Score++;
+
                     break;
                 case PacketType.PeerDisconnect:
                     
-                    int[] tile_ = [.. message.Body[0].Split(',').Select(int.Parse)];
+                    Point tile_ = new(int.Parse(message.Body[0].Split(',')[0]), int.Parse(message.Body[0].Split(',')[1]));
 
-                    if (!RemotePlayersOnTile.TryGetValue((tile_[0], tile_[1]), out List<(string ID, char Mover)>? items))
+                    if (!RemotePlayersOnTile.TryGetValue(tile_, out List<(string ID, char Mover)>? items))
                         break;
 
                     foreach (var item in items)
                     {
                         if (item.ID == message.Body[1])
                         {
-                            RemotePlayersOnTile[(tile_[0], tile_[1])].Remove(item);
+                            RemotePlayersOnTile[tile_].Remove(item);
                             break;
                         }
                     }
 
                     if (PauseMenuOpen) break;
 
-                    Console.SetCursorPosition(tile_[0] * 2, tile_[1] + 1); // need to check if other players are on this tile
-                    Console.Write(Maze.getChar(Level[tile_[0], tile_[1]]).Item1);
+                    Console.SetCursorPosition(tile_.X * 2, tile_.Y + 1); // need to check if other players are on this tile
+                    Console.Write(Tile.getChar(Level[tile_.X, tile_.Y]).Item1);
 
                     break;
                 case PacketType.Message:
@@ -306,7 +310,7 @@ namespace Yep.Network.Client
             {
                 for (int x = 0; x < Level.GetLongLength(0); x++)
                 {
-                    var char_ = Maze.getChar(Level[x, y]);
+                    var char_ = Tile.getChar(Level[x, y]);
 
                     Console.SetCursorPosition(x * 2, y + 1);
                     Console.Write(new string(char_.Item1, char_.Item2));

@@ -1,17 +1,19 @@
-﻿using Yep.Network.Server;
+﻿using System.Drawing;
+using Yep.Network.Server;
 
 namespace Yep.Core
 {
     internal class Maze
     {
-        internal Dictionary<string, int[,]> DistanceMaps = new();
+        internal Dictionary<Point, int[,]> DistanceMaps = [];
         internal int Seed = 0;
         internal Random Rand = null!;
         internal bool EnemiesEnabled = true;
         internal uint Size;
-        internal int[,] Level = new int[,] { };
-        private List<Enemy> Enemies = [];
+        internal Tile.TileType[,] Level = new Tile.TileType[,] { };
+        internal List<Enemy> Enemies = [];
         internal bool Perfect = false;
+        internal Point Entrance = new(0, 0);
         internal Player Player_ = new();
         internal Enemy.AiMode EnemyAiMode;
 
@@ -19,90 +21,88 @@ namespace Yep.Core
         {
             Rand = new(Seed);
 
-            int[] builder = [0, 0];
+            Point builder = new(0, 0);
 
             Size = size;
 
             Initialize(size, enemyAiMode);
 
-            builder[0] = Rand.Next(0, (int)size) | 1; // Random odd-numbered starting position for the builder
-            if (builder[0] > size - 1) builder[0] -= 2;
-            else if (builder[0] < 0) builder[0] += 2;
-            builder[1] = Rand.Next(0, (int)size) | 1;
-            if (builder[1] > size - 1) builder[1] -= 2;
-            else if (builder[1] < 0) builder[1] += 2;
+            builder.X = Rand.Next(0, (int)size) | 1; // Random odd-numbered starting position for the builder
+            if (builder.X > size - 1) builder.X -= 2;
+            else if (builder.X < 0) builder.X += 2;
+            builder.Y = Rand.Next(0, (int)size) | 1;
+            if (builder.Y > size - 1) builder.Y -= 2;
+            else if (builder.Y < 0) builder.Y += 2;
 
-            Level[builder[0], builder[1]] = 2; // 2 is entrance
+            Level[builder.X, builder.Y] = Tile.TileType.Entrance; // 2 is entrance
             Player_.Initialize(this);
-            Player_.PlayerBlip = [builder[0], builder[1]];
+            Player_.PlayerBlip = new Point(builder.X, builder.Y);
+            Entrance = builder;
 
-            Stack<int[]> path = new();
+            Stack<Point> path = new();
 
-            path.Push([builder[0], builder[1]]);
+            path.Push(new Point(builder.X, builder.Y));
 
             while (path.Count > 0)
             {
 
                 List<int> possibleMoves = [];
 
-                if (builder[0] + 2 < size && Level[builder[0] + 2, builder[1]] == -1)
+                if (builder.X + 2 < size && Level[builder.X + 2, builder.Y] == Tile.TileType.Wall)
                     possibleMoves.Add(1);
 
-                if (builder[0] - 2 >= 0 && Level[builder[0] - 2, builder[1]] == -1)
+                if (builder.X - 2 >= 0 && Level[builder.X - 2, builder.Y] == Tile.TileType.Wall)
                     possibleMoves.Add(2);
 
-                if (builder[1] + 2 < size && Level[builder[0], builder[1] + 2] == -1)
+                if (builder.Y + 2 < size && Level[builder.X, builder.Y + 2] == Tile.TileType.Wall)
                     possibleMoves.Add(3);
 
-                if (builder[1] - 2 >= 0 && Level[builder[0], builder[1] - 2] == -1)
+                if (builder.Y - 2 >= 0 && Level[builder.X, builder.Y - 2] == Tile.TileType.Wall)
                     possibleMoves.Add(4);
 
                 if (possibleMoves.Count < 1)
                 {
-                    int[]? value;
-
-                    if (path.TryPop(out value))
+                    if (path.TryPop(out Point value))
                         builder = value;
-
                     continue;
                 }
 
                 int next = Rand.Next(0, possibleMoves.Count);
                 int nextPossibleMove = possibleMoves[next];
 
-                int wallX = builder[0];
-                int wallY = builder[1];
+                int wallX = builder.X;
+                int wallY = builder.Y;
 
                 switch (nextPossibleMove)
                 {
                     case 1:
                         wallX += 1;
-                        builder[0] += 2; // Move Right
+                        builder.X += 2; // Move Right
                         break;
                     case 2:
                         wallX -= 1;
-                        builder[0] -= 2; // Move Left
+                        builder.X -= 2; // Move Left
                         break;
                     case 3:
                         wallY += 1;
-                        builder[1] += 2; // Move Up
+                        builder.Y += 2; // Move Up
                         break;
                     case 4:
                         wallY -= 1;
-                        builder[1] -= 2; // Move Down
+                        builder.Y -= 2; // Move Down
                         break;
                 }
 
-                Level[wallX, wallY] = 5;
+                Level[wallX, wallY] = Tile.TileType.Point;
 
-                Level[builder[0], builder[1]] = 5;
+                Level[builder.X, builder.Y] = Tile.TileType.Point;
 
-                path.Push([builder[0], builder[1]]);
+                path.Push(new Point(builder.X, builder.Y));
             }
 
             Season(size);
 
-            PlaceExit([Player_.PlayerBlip[0], Player_.PlayerBlip[1]]);
+            PlaceExit(Player_.PlayerBlip);
         }
 
         internal void Season(uint size)
@@ -115,13 +115,13 @@ namespace Yep.Core
 
                     int randN = Rand.Next(0, 1001);
 
-                    if (Level[x, y] == -1 && 900 <= randN && !Perfect) // Breaks a wall
+                    if (Level[x, y] == Tile.TileType.Wall && 900 <= randN && !Perfect) // Breaks a wall
                     {                                      // Need to check if there is a path in between cells
-                        Level[x, y] = 5;
+                        Level[x, y] = Tile.TileType.Point;
                     }
-                    if (EnemiesEnabled && Level[x, y] == 5 && 990 <= randN && Enemies.Count < Math.Floor(size / 3.0)) // Spawns an enemy
+                    if (EnemiesEnabled && Level[x, y] == Tile.TileType.Point && 990 <= randN && Enemies.Count < Math.Floor(size / 3.0)) // Spawns an enemy
                     {
-                        Enemy enemy = new() { aiMode = EnemyAiMode, Tile = 5};
+                        Enemy enemy = new() { aiMode = EnemyAiMode, tile = Tile.TileType.Point };
                         enemy.Initalize(this, x, y);
                         Enemies.Add(enemy);
                     }
@@ -130,100 +130,65 @@ namespace Yep.Core
             }
         }
 
-        internal void PlaceExit(int[] start)
+        internal void PlaceExit(Point start)
         {
-            List<int[]> queue = new();
-            HashSet<(int, int)> visited = new();
-            int[] farthestTile = [start[0], start[1], 0];
+            Queue<(Point pos, int distance)> queue = new();
+            HashSet<Point> visited = new();
+            (Point pos, int distance) farthestTile = (start, 0);
 
-            queue.Add([..start, 1]);
-            visited.Add((start[0], start[1]));
+            queue.Enqueue((start, 1));
+            visited.Add(start);
 
-            while (queue.Count > 0)
+            while (queue.TryDequeue(out var current))
             {
-                if (queue[0][0] + 1 < Size && CanExplore(Level[queue[0][0] + 1, queue[0][1]]) && !visited.Contains((queue[0][0] + 1, queue[0][1])))
+                if (current.pos.X + 1 < Size && CanExplore(Level[current.pos.X + 1, current.pos.Y]) && !visited.Contains(new(current.pos.X + 1, current.pos.Y)))
                 {
-                    queue.Add([queue[0][0] + 1, queue[0][1], queue[0][2] + 1]);
-                    visited.Add((queue[0][0] + 1, queue[0][1]));
+                    queue.Enqueue((new Point(current.pos.X + 1, current.pos.Y), current.distance + 1));
+                    visited.Add(new(current.pos.X + 1, current.pos.Y));
                 }
 
-                if (queue[0][0] - 1 >= 0 && CanExplore(Level[queue[0][0] - 1, queue[0][1]]) && !visited.Contains((queue[0][0] - 1, queue[0][1])))
+                if (current.pos.X - 1 >= 0 && CanExplore(Level[current.pos.X - 1, current.pos.Y]) && !visited.Contains(new(current.pos.X - 1, current.pos.Y)))
                 {
-                    queue.Add([queue[0][0] - 1, queue[0][1], queue[0][2] + 1]);
-                    visited.Add((queue[0][0] - 1, queue[0][1]));
+                    queue.Enqueue((new Point(current.pos.X - 1, current.pos.Y), current.distance + 1));
+                    visited.Add(new(current.pos.X - 1, current.pos.Y));
                 }
 
-                if (queue[0][1] + 1 < Size && CanExplore(Level[queue[0][0], queue[0][1] + 1]) && !visited.Contains((queue[0][0], queue[0][1] + 1)))
+                if (current.pos.Y + 1 < Size && CanExplore(Level[current.pos.X, current.pos.Y + 1]) && !visited.Contains(new(current.pos.X, current.pos.Y + 1)))
                 {
-                    queue.Add([queue[0][0], queue[0][1] + 1, queue[0][2] + 1]);
-                    visited.Add((queue[0][0], queue[0][1] + 1));
+                    queue.Enqueue((new Point(current.pos.X, current.pos.Y + 1), current.distance + 1));
+                    visited.Add(new(current.pos.X, current.pos.Y + 1));
                 }
 
-                if (queue[0][1] - 1 >= 0 && CanExplore(Level[queue[0][0], queue[0][1] - 1]) && !visited.Contains((queue[0][0], queue[0][1] - 1)))
+                if (current.pos.Y - 1 >= 0 && CanExplore(Level[current.pos.X, current.pos.Y - 1]) && !visited.Contains(new(current.pos.X, current.pos.Y - 1)))
                 {
-                    queue.Add([queue[0][0], queue[0][1] - 1, queue[0][2] + 1]);
-                    visited.Add((queue[0][0], queue[0][1] - 1));
+                    queue.Enqueue((new Point(current.pos.X, current.pos.Y - 1), current.distance + 1));
+                    visited.Add(new(current.pos.X, current.pos.Y - 1));
                 }
 
-                if (queue[0][2] > farthestTile[2])
+                if (current.distance > farthestTile.distance)
                 {
-                    farthestTile[0] = queue[0][0];
-                    farthestTile[1] = queue[0][1];
-                    farthestTile[2] = queue[0][2];
+                    farthestTile = current;
                 }
-
-                //Console.WriteLine(queue[0][0] + ", " + queue[0][1] + ", " + queue[0][2]);
-                queue.RemoveAt(0);
             }
 
-            Level[farthestTile[0], farthestTile[1]] = 3;
+            Level[farthestTile.pos.X, farthestTile.pos.Y] = Tile.TileType.Exit;
 
         }
 
-        internal static bool CanExplore(int type)
+        internal static bool CanExplore(Tile.TileType type)
         {
             switch (type)
             {
-                case -1: return false; // Wall
-                case 0: return true;   // Empty space
-                case 2: return false;  // Entrance
-                case 3: return false;  // Exit
-                case 4: return true;   // Enemy
-                case 5: return true;   // Point
+                case Tile.TileType.Wall: return false; // Wall
+                case Tile.TileType.Path: return true;   // Empty space
+                case Tile.TileType.Entrance: return false;  // Entrance
+                case Tile.TileType.Exit: return false;  // Exit
+                case Tile.TileType.Enemy: return true;   // Enemy
+                case Tile.TileType.Point: return true;   // Point
                 default: return false;
             }
         }
 
-        internal static Tuple<char, int> getChar(int type)
-        {
-            switch (type)
-            {
-                case -1: // Wall
-                    Console.ForegroundColor = ConsoleColor.DarkGray;
-                    return new('#', 2);
-                case 0: // Pathway
-                    Console.ForegroundColor = ConsoleColor.White;
-                    return new(' ', 2);
-                case 1: // Player
-                    Console.ForegroundColor = ConsoleColor.Cyan;
-                    return new('@', 1);
-                case 2: // Entrance
-                    Console.ForegroundColor = ConsoleColor.DarkYellow;
-                    return new('E', 2);
-                case 3: // Exit
-                    Console.ForegroundColor = ConsoleColor.Green;
-                    return new('X', 2);
-                case 4: // Enemy
-                    Console.ForegroundColor = ConsoleColor.Red;
-                    return new('&', 1);
-                case 5: // Points
-                    Console.ForegroundColor = ConsoleColor.Yellow;
-                    return new('.', 1);
-                default: // Unknown
-                    Console.ForegroundColor = ConsoleColor.Red;
-                    return new('?', 1);
-            }
-        }
 
         internal void Draw()
         {
@@ -237,7 +202,7 @@ namespace Yep.Core
 
                 for (int x = 0; x < Size; x++)
                 {
-                    var char_ = getChar(Level[x, y]);
+                    var char_ = Tile.getChar(Level[x, y]);
 
                     Console.SetCursorPosition(x * 2, y);
                     Console.Write(new string(char_.Item1, char_.Item2));
@@ -248,7 +213,7 @@ namespace Yep.Core
 
         internal void Initialize(uint size, Enemy.AiMode enemyAiMode)
         {
-            Level = new int[size, size];
+            Level = new Tile.TileType[size, size];
             EnemyAiMode = enemyAiMode;
             Enemies.Clear();
             Player_ = new();
@@ -257,17 +222,27 @@ namespace Yep.Core
             {
                 for (int x = 0; x < size; x++)
                 {
-                    Level[x, y] = -1; // -1 = wall
+                    Level[x, y] = Tile.TileType.Wall;
                 }
             }
         }
 
-        internal void UpdateEnemies(Session? multiplayerSession = null)
+        internal void UpdateEnemies(Session multiplayerSession)
         {
             foreach (Enemy enemy in Enemies)
             {
                 enemy.Move(multiplayerSession);
             }
+        }
+
+        internal bool IsPlayerAt(Point target)
+        {
+            foreach(var player in Entry.game.PlayerInfo.Values)
+            {
+                if (player.Seed == Seed && player.Position == target)
+                    return true;
+            }
+            return false;
         }
 
         internal bool HasTile(int x, int y)
@@ -277,20 +252,34 @@ namespace Yep.Core
             return false;
         }
 
-        internal static int[,] Deserialize(string input)
+        internal (List<Point> Line, bool Terminated) GetLine(Point startingPoint, Point direction, uint maxLength, params Tile.TileType[] terminators)
+        {
+            List<Point> line = [];
+
+            for (int i = 0; HasTile(startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y)) && i < maxLength; i++)
+            {
+                line.Add(new Point(startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y)));
+                if (terminators.Contains(Level[startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y)]))
+                    return (line, true);
+            }
+
+            return (line, false);
+        }
+
+        internal static Tile.TileType[,] Deserialize(string input)
         {
             string[] rows = input.Split(';', StringSplitOptions.RemoveEmptyEntries);
             int rowCount = rows.Length;
             int colCount = rows[0].Split(',').Length;
 
-            int[,] result = new int[rowCount, colCount];
+            Tile.TileType[,] result = new Tile.TileType[rowCount, colCount];
 
             for (int i = 0; i < rowCount; i++)
             {
                 string[] cols = rows[i].Split(',');
 
                 for (int j = 0; j < colCount; j++)
-                    result[i, j] = int.Parse(cols[j]);
+                    result[i, j] = (Tile.TileType)int.Parse(cols[j]);
             }
 
             return result;
@@ -304,10 +293,10 @@ namespace Yep.Core
 
             for (int i = 0; i < rowCount; i++)
             {
-                var cols = new string[colCount];
+                var cols = new int[colCount];
                 for (int j = 0; j < colCount; j++)
                 {
-                    cols[j] = Level[i, j].ToString();
+                    cols[j] = (int)Level[i, j];
                 }
                 rows[i] = string.Join(",", cols);
             }

@@ -1,4 +1,6 @@
-﻿using WebSocketSharp.Server;
+﻿using System.Net;
+using System.Net.Sockets;
+using WebSocketSharp.Server;
 
 namespace Yep.Network.Server
 {
@@ -8,16 +10,31 @@ namespace Yep.Network.Server
         internal Monitor mon = null!;
         internal Commands commands = null!;
         internal CancellationTokenSource cts = null!;
-        
-        internal async Task Host(int port = 9450)
+        internal bool Multiplayer = true;
+        internal int port = 0;
+
+        internal async Task Host(bool multiplayer, int port_ = 9450)
         {
+            string address;
+            Multiplayer = multiplayer;
+
+            port = port_;
+
             cts = new();
             mon = new(cts.Token, this);
 
             commands = new(this, Entry.game);
             commands.RegisterAll();
 
-            wssv = new($"ws://0.0.0.0:{port}");
+            if (multiplayer)
+                address = $"ws://0.0.0.0:{port}";
+            else
+            {
+                port = GetPort();
+                address = $"ws://127.0.0.1:{port}";
+            }
+
+            wssv = new(address);
             wssv.AddWebSocketService("/", () => new Session(Entry.game, this));
 
             Entry.game.ClearMazes();
@@ -32,7 +49,13 @@ namespace Yep.Network.Server
             wssv.Start();
             
             Console.Clear();
-            mon.Push($"**green**Server started! Password is **dgreen**\"{Entry.game.serverPassword}\"\n**yellow**Type \"join\" to start playing.**white**");
+            if (multiplayer)
+                mon.Push($"**green**Server started! Password is **dgreen**\"{Entry.game.serverPassword}\"\n**yellow**Type \"join\" to start playing.**white**");
+            else
+            {
+                mon.Push($"**green**Server started! **yellow**Type \"join\" to start playing, if a new window hasn't already appeared.**white**");
+                commands.TryRun("join");
+            }
             await mon.Open();
         }
         
@@ -64,6 +87,15 @@ namespace Yep.Network.Server
                 result += $"\n**yellow**{kv.Value}\n  **gray**Score: **yellow**{Entry.game.PlayerScores[kv.Key]}\n  **gray**Seed: **yellow**{playerInfo.Seed}**white**\n  **gray**Mover: **yellow**\"{playerInfo.Mover}\"";
             }
             return result;
+        }
+
+        internal int GetPort()
+        {
+            TcpListener listener = new(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            return port;
         }
 
     }

@@ -1,11 +1,11 @@
-﻿namespace Yep.Core
+﻿using System.Drawing;
+
+namespace Yep.Core
 {
     internal class Player
     {
         Maze Maze_ = null!;
-        internal int[] PlayerBlip = [0, 0];
-        private int Direction_ = 1;
-        private int Score = 0;
+        internal Point PlayerBlip = new(0, 0);
 
         internal enum Direction
         {
@@ -14,103 +14,61 @@
             Up,
             Down
         }
-
-        internal bool Move(Direction direction)
-        {
-            int oldX = PlayerBlip[0];
-
-
-            var char_ = Maze.getChar(Maze_.Level[PlayerBlip[0], PlayerBlip[1]]);
-            bool canMove = true;
-
-            Console.SetCursorPosition(PlayerBlip[0] * 2, PlayerBlip[1]);
-            Console.Write(new string(char_.Item1, char_.Item2));
-
-            switch (direction)
-            {
-                case Direction.Left:
-                    if (PlayerBlip[0] > 0 && CanMoveTo(Maze_.Level[PlayerBlip[0] - 1, PlayerBlip[1]]))
-                        PlayerBlip[0] -= 1;
-                    else canMove = false;
-                    break;
-                case Direction.Right:
-                    if (PlayerBlip[0] < Maze_.Size && CanMoveTo(Maze_.Level[PlayerBlip[0] + 1, PlayerBlip[1]]))
-                        PlayerBlip[0] += 1;
-                    else canMove = false;
-                    break;
-                case Direction.Up:
-                    if (PlayerBlip[1] > 0 && CanMoveTo(Maze_.Level[PlayerBlip[0], PlayerBlip[1] - 1]))
-                        PlayerBlip[1] -= 1;
-                    else canMove = false;
-                    break;
-                case Direction.Down:
-                    if (PlayerBlip[1] < Maze_.Size && CanMoveTo(Maze_.Level[PlayerBlip[0], PlayerBlip[1] + 1]))
-                        PlayerBlip[1] += 1;
-                    else canMove = false;
-                    break;
-            }
-            Console.SetCursorPosition(PlayerBlip[0] * 2, PlayerBlip[1]);
-
-            if (PlayerBlip[0] - oldX != 0)
-                Direction_ = PlayerBlip[0] - oldX;
-
-            char_ = Maze.getChar(1);
-
-            if (Direction_ == 1)
-                Console.Write($" {char_.Item1}");
-            if (Direction_ == -1) 
-                Console.Write($"{char_.Item1} ");
-
-            if (!canMove)
-                Sound.Beep((200, 0.05));
-
-            PostMove(canMove);
-
-            return canMove;
-        }
-
-        internal static bool CanMoveTo(int type)
+        internal static bool CanMoveTo(Tile.TileType type)
         {
             switch (type)
             {
-                case -1: return false;
-                case 0: return true;
-                case 2: return true;
-                case 3: return true;
-                case 5: return true;
+                case Tile.TileType.Wall: return false;
+                case Tile.TileType.Path: return true;
+                case Tile.TileType.Entrance: return true;
+                case Tile.TileType.Exit: return true;
+                case Tile.TileType.Enemy: return false;
+                case Tile.TileType.Point: return true;
                 default: return false;
             }
         }
-        private void CheckTile(int x, int y)
-        {
-            switch (Maze_.Level[x, y])
-            {
-                case 0:
-                    Sound.Beep((500, 0.05));
-                    break;
-                case 3:
-                    
-                    Sound.Beep((700, 0.1), (800, 0.1), (1000, 0.07));
 
-                    Maze_.Seed++;
-                    Maze_.Size += Entry.game.levelSizeIncrement;
-                    Maze_.Initialize(Maze_.Size, Maze_.EnemyAiMode);
-                    Maze_.Generate(Maze_.EnemyAiMode, Maze_.Size);
-                    Maze_.Draw();
+        List<Point> line = [];
+        internal void DrawLine(Point startingPoint, Point direction, uint length)
+        {
+            string pointer = "~~";
+            if (direction.X == 0)
+                pointer = "##";
+
+            if (startingPoint == PlayerBlip)
+                startingPoint = new Point(PlayerBlip.X + direction.X, PlayerBlip.Y + direction.Y);
+
+            EraseLine(line, PlayerBlip, Maze_);
+
+            if (Maze_.GetLine(startingPoint, direction, length, Tile.TileType.Wall, Tile.TileType.Enemy) is var line_ && line_.Terminated)
+                Console.ForegroundColor = ConsoleColor.Green;
+            else Console.ForegroundColor = ConsoleColor.Red;
+
+            line = line_.Line;
+
+            for (int i = 0; i < line.Count; i++)
+            {
+                if (line.Count - 2 < i)
                     break;
-                case 5:
-                    Sound.Beep((600, 0.05));
-                    Score++;
-                    Maze_.Level[x, y] = 0;
-                    break;
+
+                Console.SetCursorPosition(line[i].X * 2, line[i].Y);
+                Console.Write(pointer);
             }
         }
 
-        private void PostMove(bool moved)
+        internal static void EraseLine(List<Point> line, Point playerPosition, Maze maze)
         {
-            if (moved)
-                CheckTile(PlayerBlip[0], PlayerBlip[1]);
-            Maze_.UpdateEnemies();
+            if (line.Count > 0 && line[0] == playerPosition)
+                line.RemoveAt(0);
+
+            foreach (Point point in line)
+            {
+                Console.SetCursorPosition(point.X * 2, point.Y);
+                Console.Write("  ");
+                Console.SetCursorPosition(point.X * 2, point.Y);
+                var char_ = Tile.getChar(maze.Level[point.X, point.Y]);
+                Console.Write(new string(char_.Item1, char_.Item2));
+            }
         }
 
         internal void Initialize(Maze maze)

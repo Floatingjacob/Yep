@@ -46,11 +46,11 @@ namespace Yep.Network.Server
 
         private void Kick(List<string> args)
         {
-            foreach(var kv in game.PlayerNames)
+            foreach (var kv in game.PlayerNames)
             {
                 if (kv.Value == args[0])
                 {
-                    foreach(Session client in game.Clients)
+                    foreach (Session client in game.Clients)
                     {
                         if (client.ID == kv.Key)
                         {
@@ -119,7 +119,7 @@ namespace Yep.Network.Server
                         client.send(Packet.New(PacketType.Message, message));
                         client.ChangeLevel(seed, x, y);
                     }
-                    
+
                     server.mon.Push(message);
                 }
                 else
@@ -127,6 +127,7 @@ namespace Yep.Network.Server
                 return;
             }
         }
+        private Process p = new();
         private void Join()
         {
             if (!OperatingSystem.IsWindows())
@@ -141,18 +142,29 @@ namespace Yep.Network.Server
                 path = path.Replace(".dll", ".exe");
 #endif
 
-            Process p = new();
+            try
+            {
+                if (!p.HasExited)
+                {
+                    server.mon.Push("\n**red**You already have a client instance running. Please close it before trying to join again.**white**");
+                    return;
+                }
+            }
+            catch (InvalidOperationException)
+            { } // Do nothing bc the process isn't running.
+
             ProcessStartInfo psi = new() { FileName = path, UseShellExecute = true };
 
-            psi.ArgumentList.Add("localhost");
+            psi.ArgumentList.Add($"127.0.0.1:{server.port}");
             psi.ArgumentList.Add(Entry.game.serverPassword);
             psi.ArgumentList.Add("Host");
 
-            p.StartInfo = psi;
+            p = new() { StartInfo = psi };
 
             server.mon.Push("\nJoining server in new instance...");
 
             p.Start();
+
         }
     }
 }

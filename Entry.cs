@@ -25,10 +25,12 @@ class Entry
     private static Client client = new("ws://localhost:9450");
     private static Menu menu = new();
     private static Maze maze = new();
-    private static bool playing = false;
+
     static async Task Main(string[] args)
     {
         Sound.Beep((0, 0.1)); // Ensure the sound lib loads at program start so there isn't a pause when the first sound is played
+        Configuration.LoadGameConfig();
+        Configuration.LoadClientConfig(client);
         Console.Title = "Your Enigmatic Program - A game with mazes";
         Console.CursorVisible = false;
         Menu.Screen main = menu.CreateScreen(0, header + " Your Enigmatic Program\n   A game with mazes");
@@ -40,7 +42,7 @@ class Entry
 
         Menu.Screen singleplayer = menu.CreateScreen(1, header + " Singleplayer");
         singleplayer.AddOptions(
-            (() => "Start", 0, async () => { Singleplayer(); return true; }),
+            (() => "Start", 0, async () => { server.Host(false).Wait(); return true; }),
             (() => "Back", 0, null));
 
         Menu.Screen multiplayer = menu.CreateScreen(2, header + " Multiplayer");
@@ -51,7 +53,7 @@ class Entry
 
         Menu.Screen multiplayerHost = menu.CreateScreen(3, header + " Host Multiplayer");
         multiplayerHost.AddOptions(
-            (() => "Start hosting", 0, () => { server.Host().Wait(); return Task.FromResult(true); }),
+            (() => "Start hosting", 0, () => { server.Host(true).Wait(); return Task.FromResult(true); }),
             (() => $"Set password (Currently set to \"{Entry.game.serverPassword}\")", 3, () => { server.SetPassword(); return Task.FromResult(true); }),
             (() => "Back", 2, null));
 
@@ -64,7 +66,7 @@ class Entry
         Menu.Screen paused = menu.CreateScreen(-1, header + " Paused");
         paused.AddOptions(
             (() => "Resume", 0, () => { maze.Draw(); return Task.FromResult(false); }),
-            (() => "Exit to main menu", 0, () => { playing = false; return Task.FromResult(false); }));
+            (() => "Exit to main menu", 0, () => { return Task.FromResult(false); }));
 
         if (args.Length > 0)
         {
@@ -85,7 +87,7 @@ class Entry
 
         if (ip != null)
         {
-            client = new($"ws://{ip}:9450") { Name = Name ?? name };
+            client = new($"ws://{(ip.Contains(':') ? ip : $"{ip}:9450")}") { Name = Name ?? name };
             await client.Initialize(password);
         }
         else
@@ -116,7 +118,7 @@ class Entry
         Configuration.SaveClientConfig(client);
 
     }
-    private static void Singleplayer()
+    /*private static void Singleplayer()
     {
         playing = true;
         maze = new() { EnemiesEnabled = game.enemiesEnabled, Perfect = game.perfectMaze, Seed = (int)game.startingSeed};
@@ -125,34 +127,9 @@ class Entry
 
         while (playing)
         {
-            ConsoleKeyInfo key = Console.ReadKey(true);
-            switch (key.Key)
-            {
-                case ConsoleKey.LeftArrow:
-                    maze.Player_.Move(Player.Direction.Left);
-                    break;
-                case ConsoleKey.RightArrow:
-                    maze.Player_.Move(Player.Direction.Right);
-                    break;
-                case ConsoleKey.UpArrow:
-                    maze.Player_.Move(Player.Direction.Up);
-                    break;
-                case ConsoleKey.DownArrow:
-                    maze.Player_.Move(Player.Direction.Down);
-                    break;
-                case ConsoleKey.Enter:
-                    maze.Seed++;
-                    maze.Generate(game.AiMode, game.maxLevelSize);
-                    maze.Draw();
-                    break;
-                case ConsoleKey.Escape:
-                    Sound.Beep((600, 0.1), (800, 0.1));
-                    menu.Navigate(-1).Wait();
-                    break;
-
-            }
+            maze.Player_.Input(maze, menu, game).Wait();
         }
-    }
+    }*/
     internal static int Wrap(int value, int min, int max)
     {
         return ((value - min) % (max - min + 1) + (max - min + 1))

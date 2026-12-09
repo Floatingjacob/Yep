@@ -1,3 +1,20 @@
+**12.8.26**
+
+* Migrated from using int[] to Point for representing positions
+* Tiles are no longer hardcoded as integer values; I'm using an enum to represent them
+* Singleplayer now uses a localhost-bound multiplayer server so I only have to maintain a single game implementation
+* Interacting with enemies now has consequences
+* Enemies can no longer walk over players (for real this time)
+* A few other minor things I'm forgetting
+
+**12.2.26**
+
+* Enemies can no longer walk over players.
+
+**12.1.26**
+
+* Fixed a bug where the configuration option "enemies" wasn't persistently saved
+
 **11.30.26**
 
 * Added LOS and BFS targeting to enemies
