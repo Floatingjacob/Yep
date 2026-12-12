@@ -2,6 +2,7 @@
 using WebSocketSharp;
 using WebSocketSharp.Server;
 using Yep.Core;
+using Yep.Core.Configuration;
 
 namespace Yep.Network.Server
 {
@@ -48,7 +49,8 @@ namespace Yep.Network.Server
                 game.ModifyPlayerNames(ID, remove: true);
                 game.ModifyPlayerScores(ID, remove: true);
             }
-            catch (KeyNotFoundException) { }; // shhh
+            catch (KeyNotFoundException) { }
+            ; // shhh
         }
 
         protected override void OnMessage(MessageEventArgs e)
@@ -111,12 +113,16 @@ namespace Yep.Network.Server
                     }
 
                     Point newPos = new(playerInfo.Position.X + direction.X, playerInfo.Position.Y + direction.Y);
+
+                    if (!game.mazes[playerInfo.Seed].HasTile(newPos))
+                        break;
+
                     Tile.TileType targetTile = game.mazes[playerInfo.Seed].Level[newPos.X, newPos.Y];
-    
+
                     if (targetTile == Tile.TileType.Enemy)
                     {   // If the player moves into an enemy, they lose 10 points or get sent back to the previous seed if they don't have enough points
-                        
-                        foreach(Enemy enemy in game.mazes[playerInfo.Seed].Enemies)
+
+                        foreach (Enemy enemy in game.mazes[playerInfo.Seed].Enemies)
                         {
                             // Remove enemy regardless of how many points the player has, so it can't spawn camp the player
                             if (enemy.Position == newPos)
@@ -138,7 +144,7 @@ namespace Yep.Network.Server
                             string message__ = $"{game.PlayerNames[ID]} was found by an enemy and sent to seed {Math.Max(0, playerInfo.Seed - game.enemyLevelPenalty)}";
                             server.mon.Push(message__);
                             Send(Packet.New(PacketType.Message, message__).Serialize());
-                            ChangeLevel(Math.Max(0, playerInfo.Seed - 1));
+                            ChangeLevel(Math.Max(0, playerInfo.Seed - game.enemyLevelPenalty));
                             break;
                         }
                     }
@@ -225,8 +231,26 @@ namespace Yep.Network.Server
                         }
                     }
                     break;
+                case PacketType.GetConfig:
+
+                    string config = "\n";
+
+                    foreach (Configuration.Category key in Configuration.Options.Keys)
+                    {
+                        config += $"**yellow**[{key}]**white**\n";
+
+                        foreach (Configuration.ConfigOption option in Configuration.Options[key])
+                        {
+                            if (option.Sensitive) // Don't send passwords and shiz
+                                continue;
+                            config += $"**gray**{option.Id}=**yellow**{option.Get()}**white**\n";
+                        }
+                    }
+                    Send(Packet.New(PacketType.Message, config).Serialize());
+                    break;
             }
         }
+
 
         internal void UpdateTile(int seed, Point target, Tile.TileType newTile)
         {

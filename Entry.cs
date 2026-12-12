@@ -1,5 +1,5 @@
-﻿using Yep;
-using Yep.Core;
+﻿using Yep.Core;
+using Yep.Core.Configuration;
 using Yep.Network.Client;
 using Yep.Network.Server;
 
@@ -21,16 +21,15 @@ class Entry
 
 ";
     internal static GameState game = new();
-    private static Server server = new();
-    private static Client client = new("ws://localhost:9450");
+    internal static Server server = new();
+    internal static Client client = new("ws://localhost:9450");
     private static Menu menu = new();
     private static Maze maze = new();
 
     static async Task Main(string[] args)
     {
         Sound.Beep((0, 0.1)); // Ensure the sound lib loads at program start so there isn't a pause when the first sound is played
-        Configuration.LoadGameConfig();
-        Configuration.LoadClientConfig(client);
+        Configuration.Load();
         Console.Title = "Your Enigmatic Program - A game with mazes";
         Console.CursorVisible = false;
         Menu.Screen main = menu.CreateScreen(0, header + " Your Enigmatic Program\n   A game with mazes");
@@ -60,7 +59,7 @@ class Entry
         Menu.Screen multiplayerJoin = menu.CreateScreen(4, header + " Join Multiplayer");
         multiplayerJoin.AddOptions(
             (() => $"Change name (Currently set to \"{client.Name}\")", 4, () => { ChangeName(); return Task.FromResult(true); }),
-            (() => "Connect to a server", 0, async () => { await IpAndConnect(); return true; }),
+            (() => "Connect to a server", 4, async () => { await IpAndConnect(); return true; }),
             (() => "Back", 2, null));
 
         Menu.Screen paused = menu.CreateScreen(-1, header + " Paused");
@@ -93,18 +92,24 @@ class Entry
         else
         {
             Console.Clear();
-            c.colorPrint($"**cyan**{header} Enter the IP address of the server\n\n**yellow**> **red**", false);
+            c.colorPrint($"**cyan**{header} Enter the IP address of the server (empty to cancel)\n\n**yellow**> **red**", false);
 
-            while (string.IsNullOrWhiteSpace(ip)) ip = Console.ReadLine()!;
+            Console.CursorVisible = true;
+
+            ip = Console.ReadLine();
+
+            Console.CursorVisible = false;
+            if (string.IsNullOrWhiteSpace(ip))
+                return;
 
             Console.ResetColor();
 
-            client = new($"ws://{ip}:9450") { Name = name };
+            client = new($"ws://{(ip.Contains(':') ? ip : $"{ip}:9450")}") { Name = name };
             await client.Initialize(password);
         }
     }
 
-    private static void ChangeName()
+    internal static void ChangeName()
     {
         Console.Clear();
         c.colorPrint($"**cyan**{header} Choose a name\n\n**yellow**> **red**", false);
@@ -115,21 +120,9 @@ class Entry
         Console.ResetColor();
 
         client.Name = name;
-        Configuration.SaveClientConfig(client);
+        Configuration.Save();
 
     }
-    /*private static void Singleplayer()
-    {
-        playing = true;
-        maze = new() { EnemiesEnabled = game.enemiesEnabled, Perfect = game.perfectMaze, Seed = (int)game.startingSeed};
-        maze.Generate(game.AiMode, game.startingLevelSize);
-        maze.Draw();
-
-        while (playing)
-        {
-            maze.Player_.Input(maze, menu, game).Wait();
-        }
-    }*/
     internal static int Wrap(int value, int min, int max)
     {
         return ((value - min) % (max - min + 1) + (max - min + 1))

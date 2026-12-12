@@ -88,19 +88,19 @@ namespace Yep.Core
             switch (direction)
             {
                 case 0:
-                    if (!maze.IsPlayerAt(new(Position.X - 1, Position.Y)) && maze.HasTile(Position.X - 1, Position.Y) && CanMoveTo(maze.Level[Position.X - 1, Position.Y]))
+                    if (!maze.IsPlayerAt(new(Position.X - 1, Position.Y)) && maze.HasTile(new Point(Position.X - 1, Position.Y)) && CanMoveTo(maze.Level[Position.X - 1, Position.Y]))
                         Position.X -= 1;
                     break;
                 case 1:
-                    if (!maze.IsPlayerAt(new(Position.X + 1, Position.Y)) && maze.HasTile(Position.X + 1, Position.Y) && CanMoveTo(maze.Level[Position.X + 1, Position.Y]))
+                    if (!maze.IsPlayerAt(new(Position.X + 1, Position.Y)) && maze.HasTile(new Point(Position.X + 1, Position.Y)) && CanMoveTo(maze.Level[Position.X + 1, Position.Y]))
                         Position.X += 1;
                     break;
                 case 2:
-                    if (!maze.IsPlayerAt(new(Position.X, Position.Y - 1)) && maze.HasTile(Position.X, Position.Y - 1) && Position.Y > 0 && CanMoveTo(maze.Level[Position.X, Position.Y - 1]))
+                    if (!maze.IsPlayerAt(new(Position.X, Position.Y - 1)) && maze.HasTile(new Point(Position.X, Position.Y - 1)) && Position.Y > 0 && CanMoveTo(maze.Level[Position.X, Position.Y - 1]))
                         Position.Y -= 1;
                     break;
                 case 3:
-                    if (!maze.IsPlayerAt(new(Position.X, Position.Y + 1)) && maze.HasTile(Position.X, Position.Y + 1) && Position.Y < maze.Size - 1 && CanMoveTo(maze.Level[Position.X, Position.Y + 1]))
+                    if (!maze.IsPlayerAt(new(Position.X, Position.Y + 1)) && maze.HasTile(new Point(Position.X, Position.Y + 1)) && Position.Y < maze.Size - 1 && CanMoveTo(maze.Level[Position.X, Position.Y + 1]))
                         Position.Y += 1;
                     break;
             }
@@ -135,10 +135,8 @@ namespace Yep.Core
         private (bool truth, string ID) DirectionHasPlayer(Point startingPoint, Point direction)
         {
             for (int i = 1;
-                maze.HasTile(startingPoint.X + (i * direction.X),
-                startingPoint.Y + (i * direction.Y)) &&
-                CanMoveTo(maze.Level[startingPoint.X + (i * direction.X),
-                startingPoint.Y + (i * direction.Y)]); i++)
+                maze.HasTile(new Point(startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y))) &&
+                CanMoveTo(maze.Level[startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y)]); i++)
             {
                 foreach (var kv in Entry.game.PlayerInfo)
                     if (kv.Value.Seed == maze.Seed && kv.Value.Position == new Point(startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y)))
@@ -149,7 +147,7 @@ namespace Yep.Core
 
         private void MoveBFS()
         {
-            if (!maze.HasTile(Target.X, Target.Y))
+            if (!maze.HasTile(Target))
             {
                 MoveRandom();
                 return;
@@ -161,13 +159,13 @@ namespace Yep.Core
             if (distance <= 1)
                 return;
 
-            if (maze.HasTile(Position.X + 1, Position.Y) && CanMoveTo(maze.Level[Position.X + 1, Position.Y]) && DistanceMap[Position.X + 1, Position.Y] == distance - 1)
+            if (maze.HasTile(new Point(Position.X + 1, Position.Y)) && CanMoveTo(maze.Level[Position.X + 1, Position.Y]) && DistanceMap[Position.X + 1, Position.Y] == distance - 1)
                 Position = new Point(Position.X + 1, Position.Y);
-            else if (maze.HasTile(Position.X - 1, Position.Y) && CanMoveTo(maze.Level[Position.X - 1, Position.Y]) && DistanceMap[Position.X - 1, Position.Y] == distance - 1)
+            else if (maze.HasTile(new Point(Position.X - 1, Position.Y)) && CanMoveTo(maze.Level[Position.X - 1, Position.Y]) && DistanceMap[Position.X - 1, Position.Y] == distance - 1)
                 Position = new Point(Position.X - 1, Position.Y);
-            else if (maze.HasTile(Position.X, Position.Y + 1) && CanMoveTo(maze.Level[Position.X, Position.Y + 1]) && DistanceMap[Position.X, Position.Y + 1] == distance - 1)
+            else if (maze.HasTile(new Point(Position.X, Position.Y + 1)) && CanMoveTo(maze.Level[Position.X, Position.Y + 1]) && DistanceMap[Position.X, Position.Y + 1] == distance - 1)
                 Position = new Point(Position.X, Position.Y + 1);
-            else if (maze.HasTile(Position.X, Position.Y - 1) && CanMoveTo(maze.Level[Position.X, Position.Y - 1]) && DistanceMap[Position.X, Position.Y - 1] == distance - 1)
+            else if (maze.HasTile(new Point(Position.X, Position.Y - 1)) && CanMoveTo(maze.Level[Position.X, Position.Y - 1]) && DistanceMap[Position.X, Position.Y - 1] == distance - 1)
                 Position = new Point(Position.X, Position.Y - 1);
             //else MoveRandom();
 
@@ -196,7 +194,7 @@ namespace Yep.Core
 
             while (queue.TryDequeue(out (Point point, int distance) item))
             {
-                if (maze.HasTile(item.point.X + 1, item.point.Y) && !visited.Contains(new Point(item.point.X + 1, item.point.Y)))
+                if (maze.HasTile(new Point(item.point.X + 1, item.point.Y)) && !visited.Contains(new Point(item.point.X + 1, item.point.Y)))
                 {
                     if (maze.Level[item.point.X + 1, item.point.Y] != Tile.TileType.Enemy && !CanMoveTo(maze.Level[item.point.X + 1, item.point.Y]))
                         distanceMap[item.point.X + 1, item.point.Y] = -2;
@@ -208,7 +206,7 @@ namespace Yep.Core
                     visited.Add(new Point(item.point.X + 1, item.point.Y));
                 }
 
-                if (maze.HasTile(item.point.X - 1, item.point.Y) && !visited.Contains(new Point(item.point.X - 1, item.point.Y)))
+                if (maze.HasTile(new Point(item.point.X - 1, item.point.Y)) && !visited.Contains(new Point(item.point.X - 1, item.point.Y)))
                 {
                     if (maze.Level[item.point.X - 1, item.point.Y] != Tile.TileType.Enemy && !CanMoveTo(maze.Level[item.point.X - 1, item.point.Y]))
                         distanceMap[item.point.X - 1, item.point.Y] = -2;
@@ -220,7 +218,7 @@ namespace Yep.Core
                     visited.Add(new Point(item.point.X - 1, item.point.Y));
                 }
 
-                if (maze.HasTile(item.point.X, item.point.Y + 1) && !visited.Contains(new Point(item.point.X, item.point.Y + 1)))
+                if (maze.HasTile(new Point(item.point.X, item.point.Y + 1)) && !visited.Contains(new Point(item.point.X, item.point.Y + 1)))
                 {
                     if (maze.Level[item.point.X, item.point.Y + 1] != Tile.TileType.Enemy && !CanMoveTo(maze.Level[item.point.X, item.point.Y + 1]))
                         distanceMap[item.point.X, item.point.Y + 1] = -2;
@@ -232,7 +230,7 @@ namespace Yep.Core
                     visited.Add(new Point(item.point.X, item.point.Y + 1));
                 }
 
-                if (maze.HasTile(item.point.X, item.point.Y - 1) && !visited.Contains(new Point(item.point.X, item.point.Y - 1)))
+                if (maze.HasTile(new Point(item.point.X, item.point.Y - 1)) && !visited.Contains(new Point(item.point.X, item.point.Y - 1)))
                 {
                     if (maze.Level[item.point.X, item.point.Y - 1] != Tile.TileType.Enemy && !CanMoveTo(maze.Level[item.point.X, item.point.Y - 1]))
                         distanceMap[item.point.X, item.point.Y - 1] = -2;

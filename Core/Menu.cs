@@ -17,18 +17,18 @@
             required internal int Id;
             required internal string Name;
             internal Menu menu = null!;
-            internal List<(int id, Func<string> text, int targetMenu, Del? action)> Options = [];
+            internal List<( Func<string> text, int targetMenu, Del? action)> Options = [];
 
             public void AddOption(Func<string> text, int targetMenu, Del? action)
             {
-                Options.Add((Options.Count + 1, text, targetMenu, action));
+                Options.Add((text, targetMenu, action));
             }
 
             public void AddOptions(params (Func<string> text, int targetMenu, Del? action)[] options)
             {
                 foreach (var option in options)
                 {
-                    Options.Add((Options.Count + 1, option.text, option.targetMenu, option.action));
+                    Options.Add((option.text, option.targetMenu, option.action));
                 }
             }
 

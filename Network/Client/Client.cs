@@ -1,12 +1,11 @@
-﻿using System.ComponentModel.Design;
-using System.Data;
-using System.Drawing;
+﻿using System.Drawing;
 using WebSocketSharp;
 using Yep.Core;
+using Yep.Core.Configuration;
 
 namespace Yep.Network.Client
 {
-    internal class Client : WebSocket
+    internal class Client(string url, params string[] protocols) : WebSocket(url, protocols)
     {
         private Tile.TileType[,] Level = new Tile.TileType[,] { };
         private Point Position = new(0, 0);
@@ -14,7 +13,6 @@ namespace Yep.Network.Client
         private string ID = null!;
         private int Score = 0;
         private Menu menu = new();
-        private bool connected;
         internal string Name = "Anonymous";
         private string? Password;
         private bool PauseMenuOpen = false;
@@ -24,11 +22,6 @@ namespace Yep.Network.Client
         private TaskCompletionSource sessionEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private CancellationTokenSource cts = null!;
 
-        internal Client(string url, params string[] protocols) : base (url, protocols)
-        {
-            Configuration.LoadClientConfig(this);
-        }
-
         internal async Task Initialize(string? autoPassword = null)
         {
             cts = new();
@@ -36,7 +29,7 @@ namespace Yep.Network.Client
             commands = new(this, Mon);
 
             commands.RegisterAll();
-
+            
             if (autoPassword != null)
                 Password = autoPassword;
 
@@ -56,33 +49,39 @@ namespace Yep.Network.Client
                 (() => "Run away", 0, async () => { Close(CloseStatusCode.Normal, "Couldn't guess password"); cts.Cancel(); return false; }));
 
             OnMessage += onMessage;
-            OnOpen += onOpen;
             OnClose += onClose;
-            
-            
+
+#pragma warning disable CS4014
             Task.Run(Connect); // I want my beeping dots
+#pragma warning restore CS4014
 
             Console.Clear();
 
             c.colorPrint($"**cyan**{Entry.header} Connecting to server", false);
 
-            while (!connected)
+            int time = 0;
+            
+            while (ReadyState == WebSocketState.Connecting)
             {
+                if (time >= 20) // 10ish seconds
+                {
+                    Close(CloseStatusCode.Normal, "Connection timed out.");
+                    sessionEnded.TrySetResult();
+                    break;
+                }
+
                 Sound.Beep((700, 0.05));
                 Console.Write('.');
+                time++;
                 await Task.Delay(500);
             }
-
-            await sessionEnded.Task;
-            
+           
+            await sessionEnded.Task; 
         }
 
 
         private async void onClose(object? sender, CloseEventArgs e)
         {
-            connected = false;
-            //Mon.Visible = false;
-
             cts.Cancel();
 
             Console.Clear();
@@ -91,11 +90,6 @@ namespace Yep.Network.Client
             Console.ReadLine();
             Sound.Beep((600, 0.1), (800, 0.1));
             sessionEnded.TrySetResult();
-        }
-
-        private void onOpen(object? sender, EventArgs e)
-        {
-            connected = true;
         }
 
         private async void onMessage(object? sender, MessageEventArgs e)
@@ -123,7 +117,7 @@ namespace Yep.Network.Client
                     else
                     {
                         Name = message.Body[0];
-                        Configuration.SaveClientConfig(this);
+                        Configuration.Save();
                     }
 
                     break;

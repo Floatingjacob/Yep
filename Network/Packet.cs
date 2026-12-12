@@ -101,6 +101,7 @@
         GetPlayers,
         PeerDisconnect,
         Password,
-        Forbidden
+        Forbidden,
+        GetConfig
     }
 }

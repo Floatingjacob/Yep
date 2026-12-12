@@ -1,3 +1,16 @@
+**12.12.26**
+
+* Changed the configuration system
+* The multiplayer server port is now configurable
+* The multiplayer server now says what port it is listening on
+* Added a client command that displays the server's configuration
+
+**12.9.26**
+
+* Fixed a bug where the configured level penalty isn't used
+* Added connection timeout logic
+* Can now cancel most input prompts
+
 **12.8.26**
 
 * Migrated from using int[] to Point for representing positions

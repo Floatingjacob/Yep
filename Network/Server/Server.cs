@@ -11,14 +11,12 @@ namespace Yep.Network.Server
         internal Commands commands = null!;
         internal CancellationTokenSource cts = null!;
         internal bool Multiplayer = true;
-        internal int port = 0;
+        internal int port = 9450;
 
-        internal async Task Host(bool multiplayer, int port_ = 9450)
+        internal async Task Host(bool multiplayer)
         {
             string address;
             Multiplayer = multiplayer;
-
-            port = port_;
 
             cts = new();
             mon = new(cts.Token, this);
@@ -50,7 +48,7 @@ namespace Yep.Network.Server
             
             Console.Clear();
             if (multiplayer)
-                mon.Push($"**green**Server started! Password is **dgreen**\"{Entry.game.serverPassword}\"\n**yellow**Type \"join\" to start playing.**white**");
+                mon.Push($"**green**Server started on port {port}! Password is **dgreen**\"{Entry.game.serverPassword}\"\n**yellow**Type \"join\" to start playing.**white**");
             else
             {
                 mon.Push($"**green**Server started! **yellow**Type \"join\" to start playing, if a new window hasn't already appeared.**white**");

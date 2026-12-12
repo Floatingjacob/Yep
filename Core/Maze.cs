@@ -245,9 +245,9 @@ namespace Yep.Core
             return false;
         }
 
-        internal bool HasTile(int x, int y)
+        internal bool HasTile(Point target)
         {
-            if (Level.GetLength(0) > x && Level.GetLength(1) > y && x >= 0 && y >= 0)
+            if (Level.GetLength(0) > target.X && Level.GetLength(1) > target.Y && target.X >= 0 && target.Y >= 0)
                 return true;
             return false;
         }
@@ -256,7 +256,7 @@ namespace Yep.Core
         {
             List<Point> line = [];
 
-            for (int i = 0; HasTile(startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y)) && i < maxLength; i++)
+            for (int i = 0; HasTile(new Point(startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y))) && i < maxLength; i++)
             {
                 line.Add(new Point(startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y)));
                 if (terminators.Contains(Level[startingPoint.X + (i * direction.X), startingPoint.Y + (i * direction.Y)]))

@@ -9,6 +9,7 @@
             cmh.RegisterCommand("close", "Closes the monitor and returns to the pause menu.", (args) => { return Task.CompletedTask; }); // Dummy command
             cmh.RegisterCommand("clear", "Clears the monitor's output and history.", (args) => { mon.Clear(); return Task.CompletedTask; });
             cmh.RegisterCommand("list", "Displays the name, seed, score, and mover of all connected players.", (args) => { client.Send(Packet.New(PacketType.GetPlayers, "list").Serialize()); return Task.CompletedTask; });
+            cmh.RegisterCommand("config", "Displays the server's configuration.", (args) => { client.Send(Packet.New(PacketType.GetConfig).Serialize()); return Task.CompletedTask; });
         }
 
         public async Task<bool> TryRun(string commandString)
