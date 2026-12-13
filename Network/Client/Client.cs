@@ -16,7 +16,7 @@ namespace Yep.Network.Client
         internal string Name = "Anonymous";
         private string? Password;
         private bool PauseMenuOpen = false;
-        private Monitor Mon = null!;
+        internal Monitor Mon = null!;
         private Task inputLoop = null!;
         internal Commands commands = null!;
         private TaskCompletionSource sessionEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);

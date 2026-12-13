@@ -53,8 +53,19 @@
                         if (findingType)
                         {
                             findingType = false;
-                            type = (PacketType)int.Parse(typeBuffer);
-                            typeBuffer = "";
+
+                            if (int.TryParse(typeBuffer, out int typeInt))
+                            {
+                                type = (PacketType)typeInt;
+                                typeBuffer = "";
+                            }
+                            else
+                            {
+                                Entry.server.mon?.Push($"**red**ERROR: Failed to parse packet type from \"{typeBuffer}\".**gray**");
+                                Entry.client.Mon?.Push($"**red**ERROR: Failed to parse packet type from \"{typeBuffer}\".**gray**");
+                                type = PacketType.Unknown;
+                                typeBuffer = "";
+                            }
                             break;
                         }
 
@@ -75,7 +86,16 @@
             }
 
             if (findingType && !string.IsNullOrWhiteSpace(typeBuffer))
-                type = (PacketType)int.Parse(typeBuffer);
+            {
+                if (int.TryParse(typeBuffer, out int typeInt))
+                    type = (PacketType)typeInt;
+                else
+                {
+                    Entry.server.mon?.Push($"**red**ERROR: Failed to parse packet type from \"{typeBuffer}\".**gray**");
+                    Entry.client.Mon?.Push($"**red**ERROR: Failed to parse packet type from \"{typeBuffer}\".**gray**");
+                    type = PacketType.Unknown;
+                }
+            }
 
             if (buffer.Length > 0)
                 body.Add(buffer);
