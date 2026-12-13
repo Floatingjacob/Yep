@@ -8,13 +8,15 @@ namespace Yep.Network.Server
         CommandHandler cmh = new(server.mon);
         public void RegisterAll()
         {
-            cmh.RegisterCommand("stop", "Shuts down the server.", (args) => { Stop(); return Task.CompletedTask; });
-            cmh.RegisterCommand("join", "Joins the server in a new instance.", async (args) => Join());
-            cmh.RegisterCommand("suck", "Teleports all players to the specified seed.", (args) => { Suck(args); return Task.CompletedTask; }, ["destination seed"], ["destination x", "destination y"]);
-            cmh.RegisterCommand("password", "Returns the password if ran without an argument, otherwise changes the password.", (args) => { Password(args); return Task.CompletedTask; }, optionalArguments: ["\"password\""]);
-            cmh.RegisterCommand("clear", "Clears the monitor's output and history.", (args) => { server.mon.Clear(); return Task.CompletedTask; });
-            cmh.RegisterCommand("kick", "Disconnects the chosen player with an optional given reason.", async (args) => { Kick(args); }, ["player name"], ["reason"]);
-            cmh.RegisterCommand("list", "Displays the name, seed, score, and mover of all connected players.", (args) => { server.mon.Push($"\n**green**A list of players has been assembled\n{server.PlayerInfos()}**white**"); return Task.CompletedTask; });
+            cmh.RegisterCommands(
+                new("stop", "Shuts down the server.", (args) => { Stop(); return Task.CompletedTask; }),
+                new("join", "Joins the server in a new instance.", async (args) => Join()),
+                new("suck", "Teleports all players to the specified seed.", (args) => { Suck(args); return Task.CompletedTask; }, ["destination seed"], ["destination x", "destination y"]),
+                new("password", "Returns the password if ran without an argument, otherwise changes the password.", (args) => { Password(args); return Task.CompletedTask; }, OptionalArguments: ["\"password\""]),
+                new("clear", "Clears the monitor's output and history.", (args) => { server.mon.Clear(); return Task.CompletedTask; }),
+                new("kick", "Disconnects the chosen player with an optional given reason.", async (args) => { Kick(args); }, ["player name"], ["reason"]),
+                new("list", "Displays the name, seed, score, and mover of all connected players.", (args) => { server.mon.Push($"\n**green**A list of players has been assembled\n{server.PlayerInfos()}**white**"); return Task.CompletedTask; }),
+                new("config", "Displays the server's current configuration.", (args) => { server.mon.Push(server.GetConfig(false)); return Task.CompletedTask; }));
         }
 
         public async Task<bool> TryRun(string commandString)

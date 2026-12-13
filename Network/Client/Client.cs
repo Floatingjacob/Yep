@@ -45,7 +45,7 @@ namespace Yep.Network.Client
 
             Menu.Screen password = menu.CreateScreen(0, Entry.header + "This server is password protected.\n What do you do?");
             password.AddOptions(
-                (() => "Attempt password", 0, async () => {Send(Packet.New(PacketType.Password, PasswordPrompt()).Serialize()); return false; }),
+                (() => "Attempt password", 0, async () => {send(Packet.New(PacketType.Password, PasswordPrompt())); return false; }),
                 (() => "Run away", 0, async () => { Close(CloseStatusCode.Normal, "Couldn't guess password"); cts.Cancel(); return false; }));
 
             OnMessage += onMessage;
@@ -84,6 +84,7 @@ namespace Yep.Network.Client
         {
             cts.Cancel();
 
+            Console.CursorVisible = false; // In case the monitor was open
             Console.Clear();
 
             c.colorPrintln($"**cyan**{Entry.header}\nDisconnected: **yellow**{e.Reason}\n\n**white**Press enter to return to the main menu...");
@@ -99,12 +100,17 @@ namespace Yep.Network.Client
             switch (message.Type)
             {
                 case PacketType.ConnectionReceived:
+                    if (message.Body.Count == 0)
+                    {
+                        Close(CloseStatusCode.InvalidData, "Received malformed hello packet");
+                        break;
+                    }
                     ID = message.Body[0];
                     Console.WriteLine("\nReceived a response from the server!");
                     break;
                 case PacketType.Password:
                     if (Password != null)
-                        Send(Packet.New(PacketType.Password, Password).Serialize());
+                        send(Packet.New(PacketType.Password, Password));
                     else
                     {
                         Sound.Beep((300, 0.1), (0, 0.05), (300, 0.1));
@@ -113,7 +119,7 @@ namespace Yep.Network.Client
                     break;
                 case PacketType.Name:
                     if (message.Body.Count == 0)
-                        Send(Packet.New(PacketType.Name, Name).Serialize());
+                        send(Packet.New(PacketType.Name, Name));
                     else
                     {
                         Name = message.Body[0];
@@ -122,9 +128,19 @@ namespace Yep.Network.Client
 
                     break;
                 case PacketType.Level:
+                    if (message.Body.Count != 2)
+                    {
+                        Close(CloseStatusCode.InvalidData, "Received malformed level packet");
+                        break;
+                    }
                     Level = Maze.Deserialize(message.Body[0]);
                     break;
                 case PacketType.Forbidden:
+                    if (message.Body.Count != 1)
+                    {
+                        Mon.Push("**red**Received malformed forbidden packet**gray**");
+                        break;
+                    }
                     Mon.Push($"Received message from server: **red**{message.Body[0]}**gray**");
                     break;
                 case PacketType.Start:
@@ -136,8 +152,29 @@ namespace Yep.Network.Client
                     inputLoop ??= Task.Run(() => { InputLoop(cts.Token); });
                     break;
                 case PacketType.PlayerPosition:
-                    Point position = new(int.Parse(message.Body[0].Split(',')[0]), int.Parse(message.Body[0].Split(',')[1]));
-                    Point oldPosition = new(int.Parse(message.Body[1].Split(',')[0]), int.Parse(message.Body[1].Split(',')[1]));
+
+                    if (message.Body.Count != 4)
+                    {
+                        Mon.Push("**red**Received malformed position packet**gray**");
+                        break;
+                    }
+
+                    string[] newPos = message.Body[0].Split(',');
+                    string[] oldPos = message.Body[1].Split(',');
+
+                    if (newPos.Length != 2
+                        || oldPos.Length != 2
+                        || !int.TryParse(newPos[0], out int newX) 
+                        || !int.TryParse(newPos[1], out int newY)
+                        || !int.TryParse(oldPos[0], out int oldX)
+                        || !int.TryParse(oldPos[1], out int oldY))
+                    {
+                        Mon.Push("**red**Received malformed position packet**gray**");
+                        break;
+                    }
+
+                    Point position = new(newX, newY);
+                    Point oldPosition = new(oldX, oldY);
 
                     if (!RemotePlayersOnTile.ContainsKey(position))
                         RemotePlayersOnTile[position] = [];
@@ -153,7 +190,7 @@ namespace Yep.Network.Client
                     {
                         if (Level[position.X, position.Y] == Tile.TileType.Exit)
                         {
-                            Send(Packet.New(PacketType.NextLevel).Serialize());
+                            send(Packet.New(PacketType.NextLevel));
                             break;
                         }
 
@@ -198,31 +235,69 @@ namespace Yep.Network.Client
 
                     break;
                 case PacketType.UpdateTile:
-                    Point tile = new(int.Parse(message.Body[0].Split(',')[0]), int.Parse(message.Body[0].Split(',')[1]));
-                    Tile.TileType newTile = (Tile.TileType)int.Parse(message.Body[1]);
-                    Level[tile.X, tile.Y] = newTile;
+
+                    if (message.Body.Count != 2)
+                    {
+                        Mon.Push("**red**Received malformed tile update packet**gray**");
+                        break;
+                    }
+
+                    string[] pos = message.Body[0].Split(',');
+
+                    if (pos.Length != 2
+                        || !int.TryParse(pos[0], out int x)
+                        || !int.TryParse(pos[1], out int y)
+                        || !int.TryParse(message.Body[1], out int newTile))
+                    {
+                        Mon.Push("**red**Received malformed tile update packet**gray**");
+                        break;
+                    }
+
+                    Point tile = new(x, y);
+                    Tile.TileType newTile_ = (Tile.TileType)newTile;
+                    Level[tile.X, tile.Y] = newTile_;
 
                     if (!RemotePlayersOnTile.ContainsKey(tile))
                         RemotePlayersOnTile[tile] = [];
 
                     if (PauseMenuOpen) break;
 
-                    if (newTile == Tile.TileType.Enemy || tile != Position && RemotePlayersOnTile[tile].Count <= 0)
+                    if (newTile_ == Tile.TileType.Enemy || tile != Position && RemotePlayersOnTile[tile].Count <= 0)
                     { // Enemies can draw over local and remote players
                         Console.SetCursorPosition(tile.X * 2, tile.Y + 1);
                         Console.Write(Tile.getChar(Level[tile.X, tile.Y]).Item1);
                     }
                     break;
                 case PacketType.Score:
-                    Sound.Beep((600, 0.05));
-                    if (int.TryParse(message.Body[0], out int newScore))
+                    if (message.Body.Count == 1 && int.TryParse(message.Body[0], out int newScore))
+                    {
+                        if (newScore > Score)
+                            Sound.Beep((600, 0.05));
                         Score = newScore;
-                    else Score++;
+                    }
+                    else Mon.Push("**red**Received malformed score packet");
+
 
                     break;
                 case PacketType.PeerDisconnect:
-                    
-                    Point tile_ = new(int.Parse(message.Body[0].Split(',')[0]), int.Parse(message.Body[0].Split(',')[1]));
+
+                    if (message.Body.Count != 2)
+                    {
+                        Mon.Push("**red**Received malformed disconnect packet**gray**");
+                        break;
+                    }
+
+                    string[] pos_ = message.Body[0].Split(',');
+
+                    if (pos_.Length != 2
+                        || !int.TryParse(pos_[0], out int x_)
+                        || !int.TryParse(pos_[1], out int y_))
+                    {
+                        Mon.Push("**red**Received malformed disconnect packet**gray**");
+                        break;
+                    }
+
+                    Point tile_ = new(x_, y_);
 
                     if (!RemotePlayersOnTile.TryGetValue(tile_, out List<(string ID, char Mover)>? items))
                         break;
@@ -243,7 +318,11 @@ namespace Yep.Network.Client
 
                     break;
                 case PacketType.Message:
-                    // should send different IDs for different message types
+                    if (message.Body.Count != 1)
+                    {
+                        Mon.Push("**red**Received malformed message packet**gray**");
+                        break;
+                    }
                     Mon.Push(message.Body[0]);
                     break;
             }
@@ -257,16 +336,16 @@ namespace Yep.Network.Client
                 switch (key)
                 {
                     case ConsoleKey.LeftArrow:
-                        Send(Packet.New(PacketType.Move, ((int)Player.Direction.Left).ToString()).Serialize());
+                        send(Packet.New(PacketType.Move, ((int)Player.Direction.Left).ToString()));
                         break;
                     case ConsoleKey.RightArrow:
-                        Send(Packet.New(PacketType.Move, ((int)Player.Direction.Right).ToString()).Serialize());
+                        send(Packet.New(PacketType.Move, ((int)Player.Direction.Right).ToString()));
                         break;
                     case ConsoleKey.UpArrow:
-                        Send(Packet.New(PacketType.Move, ((int)Player.Direction.Up).ToString()).Serialize());
+                        send(Packet.New(PacketType.Move, ((int)Player.Direction.Up).ToString()));
                         break;
                     case ConsoleKey.DownArrow:
-                        Send(Packet.New(PacketType.Move, ((int)Player.Direction.Down).ToString()).Serialize());
+                        send(Packet.New(PacketType.Move, ((int)Player.Direction.Down).ToString()));
                         break;
                     case ConsoleKey.Escape:
                         PauseMenuOpen = true;
@@ -310,7 +389,13 @@ namespace Yep.Network.Client
                     Console.Write(new string(char_.Item1, char_.Item2));
                 }
             }
-            Send(Packet.New(PacketType.GetPlayers).Serialize());
+            send(Packet.New(PacketType.GetPlayers));
         }
+
+        private void send(Packet packet)
+        {
+            Send(packet.Serialize());
+        }
+
     }
 }

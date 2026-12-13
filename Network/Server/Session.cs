@@ -2,7 +2,6 @@
 using WebSocketSharp;
 using WebSocketSharp.Server;
 using Yep.Core;
-using Yep.Core.Configuration;
 
 namespace Yep.Network.Server
 {
@@ -12,11 +11,11 @@ namespace Yep.Network.Server
         protected override void OnOpen()
         {
             game.ModifyClientList(this, false);
-            Send(Packet.New(PacketType.ConnectionReceived, ID).Serialize());
+            send(Packet.New(PacketType.ConnectionReceived, ID));
 
             if (string.IsNullOrWhiteSpace(Entry.game.serverPassword))
                 Initialize();
-            else Send(Packet.New(PacketType.Password).Serialize());
+            else send(Packet.New(PacketType.Password));
         }
 
         private void Initialize()
@@ -25,9 +24,9 @@ namespace Yep.Network.Server
             Point startingPos = game.mazes[(int)game.startingSeed].Entrance;
             game.ModifyPlayerInfo(ID, (0, startingPos, startingPos, ID[0]));
             game.ModifyPlayerScores(ID, 0);
-            Send(Packet.New(PacketType.Name).Serialize());
-            Send(Packet.New(PacketType.Level, game.mazes[(int)game.startingSeed].Serialize(), string.Join(',', game.mazes[(int)game.startingSeed].Entrance)).Serialize());
-            Send(Packet.New(PacketType.Start).Serialize());
+            send(Packet.New(PacketType.Name));
+            send(Packet.New(PacketType.Level, game.mazes[(int)game.startingSeed].Serialize(), string.Join(',', game.mazes[(int)game.startingSeed].Entrance)));
+            send(Packet.New(PacketType.Start));
         }
 
         protected override void OnClose(CloseEventArgs e)
@@ -60,14 +59,19 @@ namespace Yep.Network.Server
             switch (m.Type)
             {
                 case PacketType.Password:
-                    if (m.Body[0] == Entry.game.serverPassword)
-                        Initialize();
-                    else Send(Packet.New(PacketType.Password).Serialize());
+                    if (m.Body.Count > 0)
+                    {
+                        if (m.Body[0] == Entry.game.serverPassword)
+                            Initialize();
+                        else send(Packet.New(PacketType.Password));
+                    }
+                    else
+                        server.mon.Push($"**red**Received malformed password packet from \"{game.PlayerNames[ID]}\"");
                     break;
                 case PacketType.NextLevel:
                     if (!authenticated)
                     {
-                        Send(Packet.New(PacketType.Forbidden, "You cannot request levels right now").Serialize());
+                        send(Packet.New(PacketType.Forbidden, "You cannot request levels right now"));
                         break;
                     }
                     int nextLevel = game.PlayerInfo[ID].Seed + 1;
@@ -89,14 +93,20 @@ namespace Yep.Network.Server
                 case PacketType.Move:
                     if (!authenticated)
                     {
-                        Send(Packet.New(PacketType.Forbidden, "You cannot move right now.").Serialize());
+                        send(Packet.New(PacketType.Forbidden, "You cannot move right now."));
                         break;
                     }
                     (int Seed, Point Position, Point OldPosition, char Mover) playerInfo = game.PlayerInfo[ID];
 
                     Point direction = new(0, 0);
 
-                    switch ((Player.Direction)int.Parse(m.Body[0]))
+                    if (m.Body.Count <= 0 || !int.TryParse(m.Body[0], out int directionInt))
+                    {
+                        server.mon.Push($"**red**Received malformed movement packet from \"{game.PlayerNames[ID]}\"");
+                        break;
+                    }
+
+                    switch ((Player.Direction)directionInt)
                     {
                         case Player.Direction.Left:
                             direction = new(-1, 0);
@@ -136,14 +146,14 @@ namespace Yep.Network.Server
 
                         if (game.PlayerScores[ID] >= 10)
                         {
-                            game.ModifyPlayerScores(ID, game.PlayerScores[ID] - 10);
-                            Send(Packet.New(PacketType.Score, game.PlayerScores[ID].ToString()).Serialize());
+                            game.ModifyPlayerScores(ID, game.PlayerScores[ID] - game.enemyPointPentalty);
+                            send(Packet.New(PacketType.Score, game.PlayerScores[ID].ToString()));
                         }
                         else
                         {
                             string message__ = $"{game.PlayerNames[ID]} was found by an enemy and sent to seed {Math.Max(0, playerInfo.Seed - game.enemyLevelPenalty)}";
                             server.mon.Push(message__);
-                            Send(Packet.New(PacketType.Message, message__).Serialize());
+                            send(Packet.New(PacketType.Message, message__));
                             ChangeLevel(Math.Max(0, playerInfo.Seed - game.enemyLevelPenalty));
                             break;
                         }
@@ -160,7 +170,7 @@ namespace Yep.Network.Server
                         case Tile.TileType.Point:
                             game.ModifyPlayerScores(ID, game.PlayerScores[ID] + 1);
                             UpdateTile(playerInfo.Seed, game.PlayerInfo[ID].Position, Tile.TileType.Path);
-                            Send(Packet.New(PacketType.Score, game.PlayerScores[ID].ToString()).Serialize());
+                            send(Packet.New(PacketType.Score, game.PlayerScores[ID].ToString()));
                             break;
                     }
 
@@ -170,16 +180,27 @@ namespace Yep.Network.Server
                 case PacketType.Message:
                     if (!authenticated)
                     {
-                        Send(Packet.New(PacketType.Forbidden, "You cannot send messages right now.").Serialize());
+                        send(Packet.New(PacketType.Forbidden, "You cannot send messages right now."));
                         break;
                     }
-                    server.mon.Push($"{game.PlayerNames[ID]}: {m.Body[0]}");
-                    Sessions.Broadcast(Packet.New(PacketType.Message, $"{game.PlayerNames[ID]}: {m.Body[0]}").Serialize());
+
+                    if (m.Body.Count > 0)
+                    {
+                        server.mon.Push($"{game.PlayerNames[ID]}: {m.Body[0]}");
+                        Sessions.Broadcast(Packet.New(PacketType.Message, $"{game.PlayerNames[ID]}: {m.Body[0]}").Serialize());
+                    }
+                    else server.mon.Push($"**red**Received malformed message packet from \"{game.PlayerNames[ID]}\"");
                     break;
                 case PacketType.Name:
                     if (!authenticated)
                     {
-                        Send(Packet.New(PacketType.Forbidden, "You cannot change your name right now.").Serialize());
+                        send(Packet.New(PacketType.Forbidden, "You cannot change your name right now."));
+                        break;
+                    }
+
+                    if (m.Body.Count <= 0)
+                    {
+                        server.mon.Push($"**red**Received malformed name packet from \"{game.PlayerNames[ID]}\"");
                         break;
                     }
 
@@ -190,7 +211,7 @@ namespace Yep.Network.Server
 
                     if (!Server.IsValidName(name))
                     {
-                        Send(Packet.New(PacketType.Message, "**red**The supplied name is invalid. Your name has not been changed.**white**").Serialize());
+                        send(Packet.New(PacketType.Message, "**red**The supplied name is invalid. Your name has not been changed.**white**"));
                         break;
                     }
 
@@ -206,20 +227,22 @@ namespace Yep.Network.Server
                     string message_ = $"Player {oldName ?? ID} renamed to {name}";
 
                     server.mon.Push(message_);
-                    Send(Packet.New(PacketType.Name, name).Serialize());
+                    send(Packet.New(PacketType.Name, name));
                     Sessions.Broadcast(Packet.New(PacketType.Message, message_).Serialize());
 
                     break;
                 case PacketType.GetPlayers:
                     if (!authenticated)
                     {
-                        Send(Packet.New(PacketType.Forbidden, "You cannot request players right now.").Serialize());
+                        send(Packet.New(PacketType.Forbidden, "You cannot request players right now."));
                         break;
                     }
 
-                    if (m.Body.Count > 0 && m.Body[0] == "list")
+                    if (m.Body.Count > 0)
                     {
-                        Send(Packet.New(PacketType.Message, $"\n**green**A list of players has been assembled\n{server.PlayerInfos()}").Serialize());
+                        if (m.Body[0] == "list")
+                            send(Packet.New(PacketType.Message, $"\n**green**A list of players has been assembled\n{server.PlayerInfos()}"));
+                        else server.mon.Push($"**red**Received malformed get players packet from \"{game.PlayerNames[ID]}\"");
                         break;
                     }
 
@@ -227,26 +250,19 @@ namespace Yep.Network.Server
                     {
                         if (player.Value.Seed == game.PlayerInfo[ID].Seed)
                         {
-                            Send(Packet.New(PacketType.PlayerPosition, $"{player.Value.Position.X},{player.Value.Position.Y}", $"{player.Value.OldPosition.X},{player.Value.OldPosition.Y}", player.Key, player.Value.Mover.ToString()).Serialize());
+                            send(Packet.New(PacketType.PlayerPosition, $"{player.Value.Position.X},{player.Value.Position.Y}", $"{player.Value.OldPosition.X},{player.Value.OldPosition.Y}", player.Key, player.Value.Mover.ToString()));
                         }
                     }
                     break;
                 case PacketType.GetConfig:
 
-                    string config = "\n";
-
-                    foreach (Configuration.Category key in Configuration.Options.Keys)
+                    if (!authenticated)
                     {
-                        config += $"**yellow**[{key}]**white**\n";
-
-                        foreach (Configuration.ConfigOption option in Configuration.Options[key])
-                        {
-                            if (option.Sensitive) // Don't send passwords and shiz
-                                continue;
-                            config += $"**gray**{option.Id}=**yellow**{option.Get()}**white**\n";
-                        }
+                        send(Packet.New(PacketType.Forbidden, "You cannot request the server configuration right now."));
+                        break;
                     }
-                    Send(Packet.New(PacketType.Message, config).Serialize());
+
+                    send(Packet.New(PacketType.Message, server.GetConfig(true)));
                     break;
             }
         }
@@ -270,8 +286,8 @@ namespace Yep.Network.Server
 
             Maze newLevel = game.NewLevel(targetSeed, game.startingLevelSize + (uint)Math.Abs(targetSeed - game.startingSeed) * game.levelSizeIncrement);
 
-            Send(Packet.New(PacketType.Level, newLevel.Serialize(), string.Join(',', newLevel.Entrance)).Serialize());
-            Send(Packet.New(PacketType.Start).Serialize());
+            send(Packet.New(PacketType.Level, newLevel.Serialize(), string.Join(',', newLevel.Entrance)));
+            send(Packet.New(PacketType.Start));
 
             Point startingPos = newLevel.Entrance;
 

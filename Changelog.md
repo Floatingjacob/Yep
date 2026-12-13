@@ -1,3 +1,11 @@
+**12.13.26**
+
+* Simplified registering commands and configuration options
+* Added a newline in the join message for the singleplayer server
+* Made packet processing handle malformed packets
+* Added a version string to the header
+* Enemy point penalty can now be configured
+
 **12.12.26**
 
 * Changed the configuration system

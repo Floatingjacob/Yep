@@ -5,8 +5,8 @@ using Yep.Network.Server;
 
 class Entry
 {
-
-    public static string header = @"
+    internal static string version = "0.8a";
+    public static string header = @$"
  /$$     /$$                 
 |  $$   /$$/                 
  \  $$ /$$//$$$$$$   /$$$$$$ 
@@ -17,7 +17,7 @@ class Entry
     |__/  \_______/| $$____/ 
                    | $$      
                    | $$      
-                   |__/ 
+                   |__/ {version}
 
 ";
     internal static GameState game = new();

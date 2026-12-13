@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Sockets;
 using WebSocketSharp.Server;
+using Yep.Core.Configuration;
 
 namespace Yep.Network.Server
 {
@@ -51,7 +52,7 @@ namespace Yep.Network.Server
                 mon.Push($"**green**Server started on port {port}! Password is **dgreen**\"{Entry.game.serverPassword}\"\n**yellow**Type \"join\" to start playing.**white**");
             else
             {
-                mon.Push($"**green**Server started! **yellow**Type \"join\" to start playing, if a new window hasn't already appeared.**white**");
+                mon.Push($"**green**Server started!\n**yellow**Type \"join\" to start playing, if a new window hasn't already appeared.**white**");
                 commands.TryRun("join");
             }
             await mon.Open();
@@ -94,6 +95,24 @@ namespace Yep.Network.Server
             int port = ((IPEndPoint)listener.LocalEndpoint).Port;
             listener.Stop();
             return port;
+        }
+
+        internal string GetConfig(bool hideSensitive)
+        {
+            string result = "\n";
+
+            foreach (Configuration.Category key in Configuration.Options.Keys)
+            {
+                result += $"**yellow**[{key}]**white**\n";
+
+                foreach (Configuration.ConfigOption option in Configuration.Options[key])
+                {
+                    if (hideSensitive && option.Sensitive) // Don't send passwords and shiz
+                        continue;
+                    result += $"**gray**{option.Id}=**yellow**{option.Get()}**white**\n";
+                }
+            }
+            return result;
         }
 
     }

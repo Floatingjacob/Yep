@@ -144,7 +144,7 @@
                 Console.SetCursorPosition(0, 0);
 
                 Console.ResetColor();
-                Console.Write(message.Substring(0, Math.Min(message.Length, Console.WindowWidth - 1)));
+                c.colorPrint(message.Substring(0, Math.Min(message.Length, Console.WindowWidth - 1)));
             }
         }
 

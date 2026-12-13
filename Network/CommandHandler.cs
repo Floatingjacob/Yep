@@ -5,9 +5,9 @@
         public record CommandInfo(
             string Name,
             string Description,
-            string[] RequiredArguments,
-            string[] OptionalArguments,
-            Func<List<string>, Task> Action
+            Func<List<string>, Task> Action,
+            string[]? RequiredArguments = null,
+            string[]? OptionalArguments = null
             );
 
         private Monitor? Mon;

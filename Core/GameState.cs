@@ -14,6 +14,7 @@ namespace Yep.Core
         internal uint maxEnemyStepsWithoutSight = 15;
         internal uint playerRange = 5;
         internal int enemyLevelPenalty = 1;
+        internal int enemyPointPentalty = 10;
         internal bool perfectMaze = false;
         internal bool enemiesEnabled = true;
         internal Enemy.AiMode AiMode = Enemy.AiMode.BFS;
