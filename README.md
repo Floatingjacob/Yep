@@ -19,16 +19,13 @@ So, I got bored and wanted to challenge myself.
 
 I was like "Yo, it'd be cool to make a maze game, but I don't make any of the mazes"
 
-Then I was like "Yo, it'd be cool of I added enemies and points"
+Then I was like "Yo, it'd be cool if I added enemies and points"
 
 Then I was like "Yo, it'd be cool if I added multiplayer"
 
 So uhh... yeah...
 
-**Multiplayer works**, though it is still in development and can be unstable.
-
-Playing multiplayer requires you to forward port 9450 TCP on your router (look it up)
-
+Hosting a multiplayer server requires you to forward port 9450 TCP on your router (look it up)
 
 **DISCLAIMER**
 
