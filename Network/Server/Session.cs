@@ -144,7 +144,7 @@ namespace Yep.Network.Server
 
                         UpdateTile(playerInfo.Seed, newPos, Tile.TileType.Path);
 
-                        if (game.PlayerScores[ID] >= 10)
+                        if (game.PlayerScores[ID] >= game.enemyPointPentalty)
                         {
                             game.ModifyPlayerScores(ID, game.PlayerScores[ID] - game.enemyPointPentalty);
                             send(Packet.New(PacketType.Score, game.PlayerScores[ID].ToString()));
