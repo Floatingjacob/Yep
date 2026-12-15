@@ -1,14 +1,24 @@
 ﻿using System.Drawing;
 using WebSocketSharp;
-using WebSocketSharp.Server;
 using Yep.Core;
 
 namespace Yep.Network.Server
 {
-    internal class Session(GameState game, Server server) : WebSocketBehavior
+    internal class Session(GameState game, Server server) : Secure
     {
         bool authenticated = false;
+
         protected override void OnOpen()
+        {
+            MessageReady += messageReady;
+            OnSecure += onSecure;
+
+            server.ActiveSessions[ID] = this;
+
+            base.OnOpen();
+        }
+
+        private void onSecure(object? sender, EventArgs e)
         {
             game.ModifyClientList(this, false);
             send(Packet.New(PacketType.ConnectionReceived, ID));
@@ -37,24 +47,28 @@ namespace Yep.Network.Server
             string message = $"Player \"{name ?? "Anonymous"}\" disconnected with reason \"{e.Reason}\"";
 
             server.mon.Push(message);
-            Sessions.Broadcast(Packet.New(PacketType.Message, message).Serialize());
+
+            foreach (Session session in server.ActiveSessions.Values)
+                session.send(Packet.New(PacketType.Message, message));
+
             try
             {
                 foreach (var player in game.PlayerInfo)
                     if (player.Value.Seed == game.PlayerInfo[ID].Seed && player.Key != ID)
-                        Sessions.SendTo(Packet.New(PacketType.PeerDisconnect, $"{game.PlayerInfo[ID].Position.X},{game.PlayerInfo[ID].Position.Y}", ID).Serialize(), player.Key);
+                        Sessions.SendTo(server.ActiveSessions[player.Key].GetSecurePacket(Packet.New(PacketType.PeerDisconnect, $"{game.PlayerInfo[ID].Position.X},{game.PlayerInfo[ID].Position.Y}", ID).Serialize()), player.Key);
 
+                server.ActiveSessions.Remove(ID);
                 game.ModifyPlayerInfo(ID, remove: true);
                 game.ModifyPlayerNames(ID, remove: true);
                 game.ModifyPlayerScores(ID, remove: true);
             }
-            catch (KeyNotFoundException) { }
-            ; // shhh
+            catch (KeyNotFoundException) { }; // shhh
         }
 
-        protected override void OnMessage(MessageEventArgs e)
+        private void messageReady(object? sender, string e)
         {
-            Packet m = Packet.Deserialize(e.Data);
+
+            Packet m = Packet.Deserialize(e);
 
             switch (m.Type)
             {
@@ -86,7 +100,9 @@ namespace Yep.Network.Server
                     string message = $"{game.PlayerNames[ID]} advanced to seed {nextLevel}";
 
                     server.mon.Push(message);
-                    Sessions.Broadcast(Packet.New(PacketType.Message, message).Serialize());
+
+                    foreach (Session session in server.ActiveSessions.Values)
+                        session.send(Packet.New(PacketType.Message, message));
 
                     break;
 
@@ -187,7 +203,10 @@ namespace Yep.Network.Server
                     if (m.Body.Count > 0)
                     {
                         server.mon.Push($"{game.PlayerNames[ID]}: {m.Body[0]}");
-                        Sessions.Broadcast(Packet.New(PacketType.Message, $"{game.PlayerNames[ID]}: {m.Body[0]}").Serialize());
+
+                        foreach (Session session in server.ActiveSessions.Values)
+                            session.send(Packet.New(PacketType.Message, $"{game.PlayerNames[ID]}: {m.Body[0]}"));
+
                     }
                     else server.mon.Push($"**red**Received malformed message packet from \"{game.PlayerNames[ID]}\"");
                     break;
@@ -228,7 +247,11 @@ namespace Yep.Network.Server
 
                     server.mon.Push(message_);
                     send(Packet.New(PacketType.Name, name));
-                    Sessions.Broadcast(Packet.New(PacketType.Message, message_).Serialize());
+
+                    foreach (Session session in server.ActiveSessions.Values)
+                        session.send(Packet.New(PacketType.Message, message_));
+
+                   // Sessions.Broadcast(Packet.New(PacketType.Message, message_).Serialize());
 
                     break;
                 case PacketType.GetPlayers:
@@ -276,7 +299,7 @@ namespace Yep.Network.Server
             {
                 if (player.Value.Seed == game.PlayerInfo[ID].Seed)
                 {
-                    Sessions.SendTo(Packet.New(PacketType.UpdateTile, $"{target.X},{target.Y}", ((int)newTile).ToString()).Serialize(), player.Key);
+                    Sessions.SendTo(server.ActiveSessions[player.Key].GetSecurePacket(Packet.New(PacketType.UpdateTile, $"{target.X},{target.Y}", ((int)newTile).ToString()).Serialize()), player.Key);
                 }
             }
         }
@@ -306,7 +329,7 @@ namespace Yep.Network.Server
 
         internal void send(Packet packet)
         {
-            Send(packet.Serialize());
+            Send(GetSecurePacket(packet.Serialize()));
         }
 
         private void SendPlayer()
@@ -316,7 +339,7 @@ namespace Yep.Network.Server
             {
                 if (player.Value.Seed == game.PlayerInfo[ID].Seed)
                 {
-                    Sessions.SendTo(Packet.New(PacketType.PlayerPosition, $"{game.PlayerInfo[ID].Position.X},{game.PlayerInfo[ID].Position.Y}", $"{game.PlayerInfo[ID].OldPosition.X},{game.PlayerInfo[ID].OldPosition.Y}", ID, game.PlayerInfo[ID].Mover.ToString()).Serialize(), player.Key);
+                    Sessions.SendTo(server.ActiveSessions[player.Key].GetSecurePacket(Packet.New(PacketType.PlayerPosition, $"{game.PlayerInfo[ID].Position.X},{game.PlayerInfo[ID].Position.Y}", $"{game.PlayerInfo[ID].OldPosition.X},{game.PlayerInfo[ID].OldPosition.Y}", ID, game.PlayerInfo[ID].Mover.ToString()).Serialize()), player.Key);
                 }
             }
         }

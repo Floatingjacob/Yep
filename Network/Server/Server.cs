@@ -11,6 +11,7 @@ namespace Yep.Network.Server
         internal Monitor mon = null!;
         internal Commands commands = null!;
         internal CancellationTokenSource cts = null!;
+        internal Dictionary<string, Session> ActiveSessions = [];
         internal bool Multiplayer = true;
         internal int port = 9450;
 

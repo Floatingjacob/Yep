@@ -5,7 +5,7 @@ using Yep.Core.Configuration;
 
 namespace Yep.Network.Client
 {
-    internal class Client(string url, params string[] protocols) : WebSocket(url, protocols)
+    internal class Client(string url, params string[] protocols) : Secure(url, protocols)
     {
         private Tile.TileType[,] Level = new Tile.TileType[,] { };
         private Point Position = new(0, 0);
@@ -16,7 +16,6 @@ namespace Yep.Network.Client
         internal string Name = "Anonymous";
         private string? Password;
         private bool PauseMenuOpen = false;
-        internal Monitor Mon = null!;
         private Task inputLoop = null!;
         internal Commands commands = null!;
         private TaskCompletionSource sessionEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -48,7 +47,8 @@ namespace Yep.Network.Client
                 (() => "Attempt password", 0, async () => {send(Packet.New(PacketType.Password, PasswordPrompt())); return false; }),
                 (() => "Run away", 0, async () => { Close(CloseStatusCode.Normal, "Couldn't guess password"); cts.Cancel(); return false; }));
 
-            OnMessage += onMessage;
+            // OnMessage += onMessage;
+            MessageReady += messageReady;
             OnClose += onClose;
 
 #pragma warning disable CS4014
@@ -93,9 +93,9 @@ namespace Yep.Network.Client
             sessionEnded.TrySetResult();
         }
 
-        private async void onMessage(object? sender, MessageEventArgs e)
+        private async void messageReady(object? sender, string e)
         {
-            Packet message = Packet.Deserialize(e.Data);
+            Packet message = Packet.Deserialize(e);
 
             switch (message.Type)
             {
@@ -392,9 +392,9 @@ namespace Yep.Network.Client
             send(Packet.New(PacketType.GetPlayers));
         }
 
-        private void send(Packet packet)
+        internal void send(Packet packet)
         {
-            Send(packet.Serialize());
+            Send(GetSecurePacket(packet.Serialize()));
         }
 
     }

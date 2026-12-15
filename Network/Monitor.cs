@@ -86,16 +86,14 @@
                         if (await client.commands.TryRun(input.Substring(1)) == false)
                             Push("\n**gray**Invalid command. Type \"/help\" for a list of commands.**white**");
                     }
-                    else client.Send(Packet.New(PacketType.Message, input).Serialize());
+                    else client.send(Packet.New(PacketType.Message, input));
 
                     input = null;
                     continue;
                 }
 
                 if (await server.commands.TryRun(input) == false)
-                {
                     Push("\n**gray**Invalid command. Type \"help\" for a list of commands.**white**");
-                }
 
                 input = null;
             }

@@ -1,3 +1,7 @@
+**12.14.26**
+
+* Started working on encrypting game traffic
+
 **12.13.26**
 
 * Simplified registering commands and configuration options

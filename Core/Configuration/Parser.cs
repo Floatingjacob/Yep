@@ -1,6 +1,6 @@
 ﻿namespace Yep.Core.Configuration
 {
-    internal class Parser
+    internal static class Parser
     {
         internal static void ParseAndLoad(string ConfigurationFilePath)
         {
