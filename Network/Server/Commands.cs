@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Security.Cryptography;
 using Yep.Core;
 
 namespace Yep.Network.Server
@@ -16,14 +17,12 @@ namespace Yep.Network.Server
                 new("clear", "Clears the monitor's output and history.", (args) => { server.mon.Clear(); return Task.CompletedTask; }),
                 new("kick", "Disconnects the chosen player with an optional given reason.", async (args) => { Kick(args); }, ["player name"], ["reason"]),
                 new("list", "Displays the name, seed, score, and mover of all connected players.", (args) => { server.mon.Push($"\n**green**A list of players has been assembled\n{server.PlayerInfos()}**white**"); return Task.CompletedTask; }),
-                new("config", "Displays the server's current configuration.", (args) => { server.mon.Push(server.GetConfig(false)); return Task.CompletedTask; }));
+                new("config", "Displays the server's current configuration.", (args) => { server.mon.Push(Server.GetConfig(false)); return Task.CompletedTask; }),
+                new("thumbprint", "Displays the server's thumbprint.", (args) => { server.mon.Push($"\n**green**Server thumbprint: **dgreen**{Convert.ToHexString(SHA256.HashData(server.GetCertificate().GetPublicKey()))}**white**"); return Task.CompletedTask; }));
         }
 
-        public async Task<bool> TryRun(string commandString)
-        {
-            return await cmh.Dispatch(commandString);
-        }
-
+        public async Task<bool> TryRun(string commandString) => await cmh.Dispatch(commandString);
+        
         private void Password(List<string> args)
         {
             if (args.Count > 0)
@@ -54,7 +53,7 @@ namespace Yep.Network.Server
                 {
                     foreach (Session client in game.Clients)
                     {
-                        if (client.ID == kv.Key)
+                        if (client.Token == kv.Key)
                         {
                             if (args.Count == 2)
                             {

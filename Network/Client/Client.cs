@@ -1,11 +1,15 @@
 ﻿using System.Drawing;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using WebSocketSharp;
 using Yep.Core;
 using Yep.Core.Configuration;
 
 namespace Yep.Network.Client
 {
-    internal class Client(string url, params string[] protocols) : Secure(url, protocols)
+    internal class Client(string url, params string[] protocols) : WebSocket(url, protocols)
     {
         private Tile.TileType[,] Level = new Tile.TileType[,] { };
         private Point Position = new(0, 0);
@@ -16,15 +20,20 @@ namespace Yep.Network.Client
         internal string Name = "Anonymous";
         private string? Password;
         private bool PauseMenuOpen = false;
+        internal Monitor Mon = null!;
         private Task inputLoop = null!;
         internal Commands commands = null!;
         private TaskCompletionSource sessionEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private CancellationTokenSource cts = null!;
+        private string receivedThumbprint = null!;
+        private string savedThumbprint = null!;
 
         internal async Task Initialize(string? autoPassword = null)
         {
             cts = new();
             Mon = new(cts.Token, client: this);
+            receivedThumbprint = null!;
+            savedThumbprint = null!;
             commands = new(this, Mon);
 
             commands.RegisterAll();
@@ -47,9 +56,25 @@ namespace Yep.Network.Client
                 (() => "Attempt password", 0, async () => {send(Packet.New(PacketType.Password, PasswordPrompt())); return false; }),
                 (() => "Run away", 0, async () => { Close(CloseStatusCode.Normal, "Couldn't guess password"); cts.Cancel(); return false; }));
 
-            // OnMessage += onMessage;
-            MessageReady += messageReady;
-            OnClose += onClose;
+            Menu.Screen newServer = menu.CreateScreen(1, Entry.header + " It appears you are connecting to this server for the first time.\nIf you know the server's thumbprint, please ensure it matches the received thumbprint\nbefore accepting (for security).\n If you are unsure what the server's thumbprint is, ask the server host to\nrun \"thumbprint\" in the server's console and send you the output.\n If you don't care about the server's thumbprint, just hit \"Accept and connect\"");
+            newServer.AddOptions(
+                (() => $"View received thumbprint", 1, () => { Console.Clear(); c.colorPrint($"**cyan**{Entry.header} Received thumbprint: **dgray**{receivedThumbprint}\n\n**cyan**Press enter to go back..."); Console.ReadLine(); return Task.FromResult(true); }),
+                (() => "Accept and connect", 1, () => { return Task.FromResult(false); }),
+                (() => "Reject and disconnect", 1, () => { Close(CloseStatusCode.ProtocolError, "Rejected server thumbprint"); return Task.FromResult(false); }));
+
+            Menu.Screen thumbprintChanged = menu.CreateScreen(2, Entry.header + " The server you tried connecting to has provided a thumbprint that is different from the one that\nwas saved on the first connection.\n An attacker may be attempting to impersonate the server.\n It is possible (though unlikely) that the actual server's thumbprint has changed.\n Ask the server host to run \"thumbprint\" in the server's console and send you the output.\n If the received thumbprint matches the server's actual thumbprint, select \"Accept and continue\"");
+            thumbprintChanged.AddOptions(
+                (() => $"View Received thumbprint", 2, () => { Console.Clear(); c.colorPrint($"**cyan**{Entry.header} Received thumbprint: **dgray**{receivedThumbprint}\n\n**cyan**Press enter to go back..."); Console.ReadLine(); return Task.FromResult(true); }),
+                (() => $"View Saved thumbprint", 2, () => { Console.Clear(); c.colorPrint($"**cyan**{Entry.header} Saved thumbprint: **dgray**{savedThumbprint}\n\n**cyan**Press enter to go back..."); Console.ReadLine(); return Task.FromResult(true); }),
+                (() => "Accept and connect", 2, () => { savedThumbprint = receivedThumbprint; return Task.FromResult(false); }),
+                (() => "Reject and disconnect", 2, () => { Close(CloseStatusCode.ProtocolError, "Rejected server thumbprint"); return Task.FromResult(false); }));
+            
+            Log.Output = (logData, filePath) => Mon?.Push($"**dgray**[Websocket {logData.Level}] {logData.Message}**white**");
+            
+            SslConfiguration.EnabledSslProtocols = SslProtocols.None;
+            SslConfiguration.ServerCertificateValidationCallback = verifyServerCert;
+            OnMessage += onMessage;
+            OnClose += onClose; 
 
 #pragma warning disable CS4014
             Task.Run(Connect); // I want my beeping dots
@@ -61,7 +86,7 @@ namespace Yep.Network.Client
 
             int time = 0;
             
-            while (ReadyState == WebSocketState.Connecting)
+            while (ReadyState == WebSocketState.Connecting && receivedThumbprint == null)
             {
                 if (time >= 20) // 10ish seconds
                 {
@@ -79,10 +104,13 @@ namespace Yep.Network.Client
             await sessionEnded.Task; 
         }
 
-
         private async void onClose(object? sender, CloseEventArgs e)
         {
             cts.Cancel();
+            Mon = null!;
+
+            if (e.WasClean)
+                File.Delete(Configuration.PathTo("last.token"));
 
             Console.CursorVisible = false; // In case the monitor was open
             Console.Clear();
@@ -93,20 +121,27 @@ namespace Yep.Network.Client
             sessionEnded.TrySetResult();
         }
 
-        private async void messageReady(object? sender, string e)
+        private async void onMessage(object? sender, MessageEventArgs e)
         {
-            Packet message = Packet.Deserialize(e);
+            Packet message = Packet.Deserialize(e.Data);
 
             switch (message.Type)
             {
                 case PacketType.ConnectionReceived:
                     if (message.Body.Count == 0)
-                    {
+                    {   
                         Close(CloseStatusCode.InvalidData, "Received malformed hello packet");
                         break;
                     }
                     ID = message.Body[0];
                     Console.WriteLine("\nReceived a response from the server!");
+                    break;
+                case PacketType.Token:
+                    if (message.Body.Count == 0)
+                        send(Packet.New(PacketType.Token, Token() ?? " "));
+                    else if (message.Body.Count == 1)
+                        Token(message.Body[0]);
+                    else Close(CloseStatusCode.InvalidData, "Received malformed token packet");
                     break;
                 case PacketType.Password:
                     if (Password != null)
@@ -394,8 +429,72 @@ namespace Yep.Network.Client
 
         internal void send(Packet packet)
         {
-            Send(GetSecurePacket(packet.Serialize()));
+            Send(packet.Serialize());
         }
 
+        private bool verifyServerCert(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors sslPolicyErrors)
+        {
+            if (certificate == null || DateTime.Parse(certificate.GetExpirationDateString()) <= DateTime.Now)
+                return false;
+
+            using X509Certificate cert = new(certificate);
+            
+            return TofuThingy(Url.Host, Convert.ToHexString(SHA256.HashData(cert.GetPublicKey())));
+        }
+
+        private bool TofuThingy(string host, string thumbprint)
+        {
+            string hosts = Configuration.PathTo("known-hosts.txt");
+
+            receivedThumbprint = thumbprint;
+
+            if (!File.Exists(hosts))
+                File.CreateText(hosts).Close();
+
+            string[] lines = File.ReadAllLines(hosts);
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string[] parts = lines[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 2 && parts[0] == host)
+                {
+                    savedThumbprint = parts[1];
+                    if (savedThumbprint.Equals(thumbprint, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                    else
+                    {
+                        menu.Navigate(2).Wait();
+                        if (savedThumbprint == thumbprint)
+                        {
+                            lines[i] = $"{host} {thumbprint}{Environment.NewLine}";
+                            File.WriteAllLines(hosts, lines);
+                            return true;
+                        }
+                        else return false;
+                    }
+                }
+            }
+
+            menu.Navigate(1).Wait();
+
+            if (!sessionEnded.Task.IsCompleted)
+                File.AppendAllText(hosts, $"{host} {thumbprint}{Environment.NewLine}");
+
+            return true;
+        }
+
+        static string? Token(string? token = null)
+        {
+            string tokenPath = Configuration.PathTo("last.token");
+
+            if (token != null)
+            {
+                File.WriteAllText(tokenPath, token);
+                return token;
+            }
+
+            return File.Exists(tokenPath) ? File.ReadAllText(tokenPath) : null;
+        }
     }
+
 }

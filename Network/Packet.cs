@@ -122,6 +122,7 @@
         PeerDisconnect,
         Password,
         Forbidden,
-        GetConfig
+        GetConfig,
+        Token
     }
 }

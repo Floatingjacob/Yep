@@ -90,7 +90,7 @@
         }
 
         private static string BaseDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Yep");
-        private static string PathTo(string file)
+        public static string PathTo(string file)
         {
 
             if (!Directory.Exists(BaseDir))

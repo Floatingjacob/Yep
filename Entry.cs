@@ -5,7 +5,7 @@ using Yep.Network.Server;
 
 class Entry
 {
-    internal static string version = "0.8a";
+    internal static string version = "0.9a";
     public static string header = @$"
  /$$     /$$                 
 |  $$   /$$/                 
@@ -22,7 +22,7 @@ class Entry
 ";
     internal static GameState game = new();
     internal static Server server = new();
-    internal static Client client = new("ws://localhost:9450");
+    internal static Client client = new("wss://127.0.0.1:9450");
     private static Menu menu = new();
     private static Maze maze = new();
 
@@ -86,7 +86,7 @@ class Entry
 
         if (ip != null)
         {
-            client = new($"ws://{(ip.Contains(':') ? ip : $"{ip}:9450")}") { Name = Name ?? name };
+            client = new($"wss://{(ip.Contains(':') ? ip : $"{ip}:9450")}") { Name = Name ?? name };
             await client.Initialize(password);
         }
         else
@@ -104,7 +104,7 @@ class Entry
 
             Console.ResetColor();
 
-            client = new($"ws://{(ip.Contains(':') ? ip : $"{ip}:9450")}") { Name = name };
+            client = new($"wss://{(ip.Contains(':') ? ip : $"{ip}:9450")}") { Name = name };
             await client.Initialize(password);
         }
     }

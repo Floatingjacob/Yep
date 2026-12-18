@@ -1,4 +1,5 @@
-﻿using System.Collections.Immutable;
+﻿using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Drawing;
 using Yep.Network.Server;
 
@@ -26,6 +27,7 @@ namespace Yep.Core
         internal ImmutableDictionary<string, int> PlayerScores = ImmutableDictionary<string, int>.Empty;
         internal ImmutableDictionary<string, (int Seed, Point Position, Point OldPosition, char Mover)> PlayerInfo = ImmutableDictionary<string, (int Seed, Point Position, Point OldPosition, char Mover)>.Empty;
         internal ImmutableList<Session> Clients = [];
+        internal ConcurrentDictionary<string, string> Association = []; // Token, session ID
 
         private readonly Lock MazeLocksLock = new();
         private readonly Lock PlayerScoresLock = new();

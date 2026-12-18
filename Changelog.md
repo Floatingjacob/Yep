@@ -1,3 +1,20 @@
+**12.17.26**
+
+* Server now regenerates certificates.
+* Fixed a bug where the temp singleplayer server port doesn't revert after closing the server.
+* Added token-based identity tracking so crashed clients can restore their progress.
+
+**12.16.26**
+
+* Replaced the custom encryption layer with WSS
+* Added basic a basic TOFU fingerprint system
+* Added a command to the server that displays it's fingerprint
+
+**12.15.26**
+
+* Server no longer tries to send disconnect message to disconnected clients
+* Server and client "Secure" classes now share common functionality in "SecureCommon.cs"
+
 **12.14.26**
 
 * Started working on encrypting game traffic

@@ -2,7 +2,5 @@
 
 * Add win conditions to end the game
 * Get the game to a point where people don't see it and immediately call it pac-man
-* Add in-memory token-based authentication so multiplayer clients can restore progress if they lose connection
-* Prevent encrypted packets from being replayed
-* Add TOFU server verification
+* Maybe remove crashed clients if they don't rejoin after 3 minutes or smth
 * a lot of other stuff I can't think of right now.
