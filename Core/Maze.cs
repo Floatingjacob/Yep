@@ -1,5 +1,5 @@
 ﻿using System.Drawing;
-using Yep.Network.Server;
+using Yep.Network.Server.Session;
 
 namespace Yep.Core
 {

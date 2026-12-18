@@ -36,7 +36,7 @@ namespace Yep.Network.Server
         private void Stop()
         {
             server.mon.Push("\n**cyan**Disconnecting all clients and shutting down server...**white**");
-            foreach (Session client in game.Clients.ToArray())
+            foreach (Session.Session client in game.Clients.ToArray())
                 client.Disconnect("Server shutting down");
 
             server.wssv.Stop();
@@ -51,7 +51,7 @@ namespace Yep.Network.Server
             {
                 if (kv.Value == args[0])
                 {
-                    foreach (Session client in game.Clients)
+                    foreach (Session.Session client in game.Clients)
                     {
                         if (client.Token == kv.Key)
                         {
@@ -81,7 +81,7 @@ namespace Yep.Network.Server
                 {
                     string message = $"**green**\nAll players were sent to seed {seed}**white**";
 
-                    foreach (Session client in game.Clients)
+                    foreach (Session.Session client in game.Clients)
                     {
 
                         client.send(Packet.New(PacketType.Message, message));
@@ -114,7 +114,7 @@ namespace Yep.Network.Server
                     }
 
                     string message = $"\n**green**All players were sent to position ({x}, {y}) on seed {seed}**white**";
-                    foreach (Session client in game.Clients)
+                    foreach (Session.Session client in game.Clients)
                     {
 
                         client.send(Packet.New(PacketType.Message, message));

@@ -41,7 +41,7 @@ namespace Yep.Network.Server
 
             wssv.SslConfiguration.ServerCertificate = GetCertificate();
 
-            wssv.AddWebSocketService("/", () => new Session(Entry.game, this));
+            wssv.AddWebSocketService("/", () => new Session.Session(Entry.game, this));
 
             Entry.game.ClearMazes();
 

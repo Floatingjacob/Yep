@@ -1,5 +1,5 @@
 ﻿using System.Drawing;
-using Yep.Network.Server;
+using Yep.Network.Server.Session;
 
 namespace Yep.Core
 {
@@ -15,13 +15,10 @@ namespace Yep.Core
 
         internal void Move(Session multiplayerSession)
         {
-            Tuple<char, int> char_;
-
             maze.Level[Position.X, Position.Y] = tile;
 
             multiplayerSession.UpdateTile(maze.Seed, Position, tile);
            
-
             switch (aiMode)
             {
                 case AiMode.Dumb:

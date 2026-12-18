@@ -135,7 +135,7 @@
 
                 DrawArrow();
             }
-            else if (client != null)
+            else if (client != null && !client.PauseMenuOpen)
             {
                 Console.SetCursorPosition(0, 0);
                 Console.Write(new string(' ', Console.WindowWidth));

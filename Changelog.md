@@ -1,3 +1,13 @@
+**12.18.26**
+
+* Player pentalty messages are now properly broadcasted
+* Added null-handling for name lookups
+* Fixed the server always complaining about invalid token packets
+* Client monitor no longer prints snippets when the pause menu is open
+* Split Session.cs and Client.cs into smaller files
+* Crashed clients no longer leave a zombie player
+* Crashed clients are now automatically removed after three minutes
+
 **12.17.26**
 
 * Server now regenerates certificates.
